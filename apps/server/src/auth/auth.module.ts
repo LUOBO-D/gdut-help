@@ -10,6 +10,7 @@ import { UserGuardCacheService } from './user-guard-cache.service.js';
 @Module({
   imports: [
     JwtModule.registerAsync({
+      global: true,
       inject: [ENV],
       useFactory: (env: Env) => ({
         secret: env.JWT_SECRET,
@@ -20,6 +21,6 @@ import { UserGuardCacheService } from './user-guard-cache.service.js';
   ],
   controllers: [AuthController],
   providers: [AuthService, UserGuardCacheService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [UserGuardCacheService],
+  exports: [UserGuardCacheService, JwtModule],
 })
 export class AuthModule {}

@@ -27,8 +27,8 @@ export default defineConfig({
       // 开发服务器也启用，方便测试推送
       devOptions: { enabled: true, type: 'module', navigateFallback: 'index.html' },
       manifest: {
-        name: 'GDUT Help · 广工校园生活助手',
-        short_name: 'GDUT Help',
+        name: 'YouHelp · 广工校园生活助手',
+        short_name: 'YouHelp',
         description: '天气、课表、待办提醒',
         lang: 'zh-CN',
         start_url: '/',

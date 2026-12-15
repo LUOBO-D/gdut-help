@@ -17,7 +17,7 @@ export function SideNav() {
     <nav aria-label="主导航" className="fixed inset-y-4 left-4 z-40 hidden w-56 xl:block">
       <div className="glass-thick flex h-full flex-col p-3">
         <div className="px-3 pb-6 pt-3">
-          <p className="text-lg font-bold tracking-tight">GDUT Help</p>
+          <p className="text-lg font-bold tracking-tight">YouHelp</p>
           <p className="mt-0.5 text-xs text-fg-muted">广工校园生活助手</p>
         </div>
         <ul className="flex flex-1 flex-col gap-1">

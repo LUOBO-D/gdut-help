@@ -5,7 +5,12 @@ import {
   findCalendarTermForDate,
   upcomingTermMilestones,
 } from './calendar.js';
-import { currentPeriodBlock, parseEmptyClassrooms, periodBlocksFor } from './campus-services.js';
+import {
+  currentPeriodBlock,
+  GDUT_CAMPUS_SERVICES,
+  parseEmptyClassrooms,
+  periodBlocksFor,
+} from './campus-services.js';
 
 describe('广工官方校历引擎', () => {
   it('能按日期准确匹配 2026-2027 秋季学期并计算当前周次与寒假倒计时', () => {
@@ -61,5 +66,36 @@ describe('空教室解析与节次推算', () => {
     expect(currentPeriodBlock(new Date('2026-11-23T01:00:00.000Z'), 'hemc').code).toBe('0102');
     // 北京 14:30 → 5-6 节 (13:50–15:25)
     expect(currentPeriodBlock(new Date('2026-11-23T06:30:00.000Z'), 'hemc').code).toBe('0506');
+  });
+
+  it('百宝箱全部条目均具备直达入口、公众号或实操教程，不再指向泛通告首页', () => {
+    expect(GDUT_CAMPUS_SERVICES.length).toBeGreaterThanOrEqual(20);
+    const ids = new Set(GDUT_CAMPUS_SERVICES.map((s) => s.id));
+    expect(ids.size).toBe(GDUT_CAMPUS_SERVICES.length);
+
+    // 核验关键已确认条目
+    const software = GDUT_CAMPUS_SERVICES.find((s) => s.id === 'gdut-software');
+    expect(software?.url).toBe('https://ms.gdut.edu.cn/soft');
+    expect(software?.network).toBe('campus');
+
+    const elec = GDUT_CAMPUS_SERVICES.find((s) => s.id === 'dorm-electricity');
+    expect(elec?.wechat?.copyText).toBe('电精灵');
+
+    const cnki = GDUT_CAMPUS_SERVICES.find((s) => s.id === 'cnki-carsi');
+    expect(cnki?.url).toBe('https://fsso.cnki.net/');
+    expect(cnki?.steps?.length).toBeGreaterThanOrEqual(3);
+
+    const secondClass = GDUT_CAMPUS_SERVICES.find((s) => s.id === 'second-class');
+    expect(secondClass?.category).toBe('academic');
+    expect(secondClass?.extraLinks?.some((l) => l.url.includes('xsgl.gdut.edu.cn'))).toBe(true);
+    expect(secondClass?.extraLinks?.some((l) => l.url.includes('izyz.org.cn'))).toBe(true);
+
+    // 确认不再把泛泛的 nic.gdut.edu.cn/ 或 library.gdut.edu.cn/ 当直达福利链接
+    for (const item of GDUT_CAMPUS_SERVICES) {
+      expect(item.url).not.toBe('https://nic.gdut.edu.cn/');
+      expect(item.url).not.toBe('https://library.gdut.edu.cn/');
+      expect(item.url).not.toBe('https://e.gdut.edu.cn/');
+      expect(Boolean(item.url || item.wechat || item.phone || item.steps?.length || item.mapQuery)).toBe(true);
+    }
   });
 });

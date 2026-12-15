@@ -143,6 +143,12 @@ function normalizeSession(raw: string): string | undefined {
   if (half) {
     return `${half[1]!}年${half[2] === '上半年' ? 6 : 12}月`;
   }
+  // 兼容广工教务考级成绩返回的学年学期码（如 202501 秋季 → 2025年12月，202502 春季 → 2026年6月）
+  const sem = /\b(20\d{2})0([12])\b/.exec(raw);
+  if (sem) {
+    const startYear = Number(sem[1]!);
+    return sem[2] === '1' ? `${startYear}年12月` : `${startYear + 1}年6月`;
+  }
   return undefined;
 }
 
@@ -228,7 +234,9 @@ function collectJsonRecords(node: unknown, out: RawRec[], depth = 0) {
     return;
   }
   const rec = node as RawRec;
-  if (pickField(rec, ['ksmc', 'djksmc', 'kmmc', 'xm', '考试名称', '等级考试名称', '科目名称'])) {
+  if (
+    pickField(rec, ['ksmc', 'djksmc', 'kjlbmc', 'ksxmmc', 'kmmc', 'xm', '考试名称', '考级类别', '等级考试名称', '科目名称'])
+  ) {
     out.push(rec);
     return;
   }
@@ -273,14 +281,25 @@ export function parseJwCetScores(raw: string): ParsedJwCetItem[] {
 
   const dedup = new Map<string, ParsedJwCetItem>();
   for (const rec of rows) {
-    const name = pickField(rec, ['ksmc', 'djksmc', 'kmmc', 'xm', '考试名称', '等级考试名称', '科目名称']);
+    const name = pickField(rec, [
+      'ksmc',
+      'djksmc',
+      'kjlbmc',
+      'ksxmmc',
+      'kmmc',
+      'xm',
+      '考试名称',
+      '考级类别',
+      '等级考试名称',
+      '科目名称',
+    ]);
     if (!name) continue;
     let level: CetLevel | null = null;
     if (/英语六级|大学英语六级|cet\s*-?\s*6/i.test(name)) level = 'cet6';
     else if (/英语四级|大学英语四级|cet\s*-?\s*4/i.test(name)) level = 'cet4';
     if (!level) continue;
 
-    const scoreRaw = pickField(rec, ['zcj', 'cj', 'fs', 'score', '总成绩', '总分', '成绩']);
+    const scoreRaw = pickField(rec, ['zcj', 'cj', 'zdf', 'bscj', 'fs', 'score', '总成绩', '总分', '笔试成绩', '成绩']);
     const totalScore = clampScore(scoreRaw?.replace(/[^\d.]/g, ''), CET_MAX_TOTAL);
     if (totalScore === null || totalScore === 0) continue;
 
@@ -294,7 +313,10 @@ export function parseJwCetScores(raw: string): ParsedJwCetItem[] {
       pickField(rec, ['xzcj', 'xzyfy', 'xz', '写作', '写作与翻译', '写作和翻译'])?.replace(/[^\d.]/g, ''),
       213,
     );
-    const ticketNo = pickField(rec, ['zkzh', 'ksbh', '准考证号', '考号']);
+    const oralRaw = pickField(rec, ['kscj', 'kycj', 'ky', '口试成绩', '口语成绩', '口语等级']);
+    const oralMatch = oralRaw ? /([ABCD][+-]?)/i.exec(oralRaw) : null;
+    const oralGrade = oralMatch ? oralMatch[1]!.toUpperCase() : null;
+    const ticketNo = pickField(rec, ['zkzh', 'ksbh', 'zsbh', '准考证号', '考号', '证书编号']);
 
     const key = `${level}|${examSession}|${totalScore}`;
     dedup.set(key, {
@@ -304,7 +326,7 @@ export function parseJwCetScores(raw: string): ParsedJwCetItem[] {
       listening,
       reading,
       writing,
-      oralGrade: null,
+      oralGrade,
       ticketNo,
     });
   }

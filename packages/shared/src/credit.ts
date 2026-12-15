@@ -286,10 +286,13 @@ const toNum = (v: unknown): number | null => {
 };
 
 const AUDIT_ALIASES = {
-  name: ['kcxzmc', 'kclbmc', 'mkflmc', 'fzm', 'kcxz', 'name', 'module', '课程性质', '模块名称', '课程类别', '类别', '要求模块'],
-  required: ['yqxf', 'zdxf', 'zxf', 'byxf', 'required', '要求学分', '最低学分', '计划学分', '需修学分', '毕业要求'],
-  earned: ['yxxf', 'hdxf', 'yhdxf', 'tgxf', 'earned', '已修学分', '获得学分', '已获得学分', '通过学分'],
+  name: ['kcxzmc', 'kclbmc', 'kcflmc', 'mkflmc', 'fzm', 'kcxz', 'name', 'module', '课程性质', '模块名称', '课程类别', '课程大类', '类别', '要求模块'],
+  required: ['yqxf', 'zdxf', 'zxf', 'byxf', 'jhxf', 'required', '要求学分', '最低学分', '计划学分', '需修学分', '应修学分', '毕业要求'],
+  earned: ['yxxf', 'hdxf', 'yhdxf', 'tgxf', 'earned', '已修学分', '已修读学分', '获得学分', '已获得学分', '通过学分'],
   missing: ['qxxf', 'wxxf', 'hcyxf', 'missing', '欠修学分', '尚缺学分', '未修学分', '还差学分'],
+  courseName: ['kcmc', 'kcm', 'courseName', '课程名称'],
+  courseCredit: ['xf', 'kcxf', 'credits', '学分'],
+  coursePassed: ['sfjg', 'sftg', 'cj', 'zcj', 'xdzt', '修读状态', '成绩'],
 } as const;
 
 function pickAudit(rec: RawRec, field: keyof typeof AUDIT_ALIASES): string | null {
@@ -318,13 +321,70 @@ function collectAuditJson(node: unknown, out: RawRec[], depth = 0) {
   for (const v of Object.values(rec)) collectAuditJson(v, out, depth + 1);
 }
 
+/** 兼容广工 `xsjxjhxx!getKcDataList.action` 返回的逐门教学计划课程列表，按课程性质聚合为各模块要求学分 */
+function collectPlanCourseJson(node: unknown, out: RawRec[], depth = 0) {
+  if (depth > 6 || node === null || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectPlanCourseJson(item, out, depth + 1);
+    return;
+  }
+  const rec = node as RawRec;
+  if (pickAudit(rec, 'courseName') && pickAudit(rec, 'courseCredit')) {
+    out.push(rec);
+    return;
+  }
+  for (const v of Object.values(rec)) collectPlanCourseJson(v, out, depth + 1);
+}
+
+function isPlanCoursePassed(raw: string | null): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  if (/^(?:1|是|通过|及格|合格|已修|已通过|优秀|优|良好|良|中等|中)$/i.test(s)) return true;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 60;
+}
+
+function aggregatePlanCoursesToModules(records: RawRec[]): CreditOfficialModule[] {
+  const byModule = new Map<string, { required: number; earned: number; seenCourses: Set<string> }>();
+  for (const rec of records) {
+    const courseName = pickAudit(rec, 'courseName');
+    const xf = toNum(pickAudit(rec, 'courseCredit'));
+    if (!courseName || xf === null || xf <= 0) continue;
+    const moduleName = pickAudit(rec, 'name') ?? CREDIT_BUCKET_LABELS[classifyCourseCreditBucket(null, courseName)];
+    let bucket = byModule.get(moduleName);
+    if (!bucket) {
+      bucket = { required: 0, earned: 0, seenCourses: new Set() };
+      byModule.set(moduleName, bucket);
+    }
+    const courseKey = courseName.toLowerCase();
+    if (bucket.seenCourses.has(courseKey)) continue;
+    bucket.seenCourses.add(courseKey);
+    bucket.required += xf;
+    if (isPlanCoursePassed(pickAudit(rec, 'coursePassed'))) {
+      bucket.earned += xf;
+    }
+  }
+  return [...byModule.entries()]
+    .map(([name, stat]) => {
+      const required = round1(stat.required);
+      const earned = round1(stat.earned);
+      return {
+        name,
+        required,
+        earned,
+        missing: round1(Math.max(0, required - earned)),
+      };
+    })
+    .filter((m) => m.required > 0);
+}
+
 function parseAuditHtml(html: string): RawRec[] {
   const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
   if (rows.length < 2) return [];
   const cellsOf = (r: string) => [...r.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cleanText(m[1]) ?? '');
   const headerIdx = rows.findIndex((r) => {
     const cs = cellsOf(r[1]!);
-    return cs.some((c) => /要求学分|计划学分|最低学分/.test(c)) && cs.some((c) => /已修|获得|通过/.test(c));
+    return cs.some((c) => /要求学分|计划学分|最低学分|应修学分/.test(c)) && cs.some((c) => /已修|获得|通过/.test(c));
   });
   if (headerIdx < 0) return [];
   const headers = cellsOf(rows[headerIdx]![1]!);
@@ -341,14 +401,22 @@ function parseAuditHtml(html: string): RawRec[] {
   return out;
 }
 
-/** 解析广工教务培养方案学分完成情况（JSON / HTML） */
+/** 解析广工教务培养方案学分完成情况（JSON 汇总 / 教学计划课程列表 / HTML 表格） */
 export function parseCreditAudit(raw: string): CreditOfficialModule[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
   let records: RawRec[] = [];
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
-      collectAuditJson(JSON.parse(trimmed) as unknown, records);
+      const parsed: unknown = JSON.parse(trimmed);
+      collectAuditJson(parsed, records);
+      if (records.length === 0) {
+        const planCourses: RawRec[] = [];
+        collectPlanCourseJson(parsed, planCourses);
+        if (planCourses.length > 0) {
+          return aggregatePlanCoursesToModules(planCourses);
+        }
+      }
     } catch {
       return [];
     }

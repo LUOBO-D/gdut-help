@@ -46,7 +46,7 @@ describe('AppUpdateService', () => {
 
     writeFileSync(join(dir, 'gdut-help-latest.apk'), Buffer.from('APK'));
     expect(service.hasLatestApk()).toBe(true);
-    expect(service.resolveLatestApk().filename).toBe('gdut-help.apk');
+    expect(service.resolveLatestApk().filename).toBe('YouHelp.apk');
 
     writeFileSync(join(dir, 'bundle-0.3.2.zip'), Buffer.from('PK\x05\x06'));
     writeFileSync(
@@ -59,7 +59,7 @@ describe('AppUpdateService', () => {
         publishedAt: '2026-11-22T06:00:00.000Z',
       }),
     );
-    expect(service.resolveLatestApk().filename).toBe('gdut-help-v0.3.2.apk');
+    expect(service.resolveLatestApk().filename).toBe('YouHelp-v0.3.2.apk');
   });
 
   it('rejects path traversal and invalid filenames', () => {
@@ -67,5 +67,53 @@ describe('AppUpdateService', () => {
     expect(() => service.resolveBundleFile('bundle-../x.zip')).toThrow(BadRequestException);
     expect(() => service.resolveBundleFile('other.zip')).toThrow(BadRequestException);
     expect(() => service.resolveBundleFile('bundle-9.9.9.zip')).toThrow(NotFoundException);
+  });
+
+  it('serves canary manifest only to canary channel and falls back to stable when canary is missing or older', () => {
+    const stable = {
+      version: '0.3.15',
+      minNativeVersion: 7,
+      notes: 'stable',
+      file: 'bundle-0.3.15.zip',
+      publishedAt: '2026-12-15T10:00:00.000Z',
+    };
+    const newerCanary = {
+      version: '0.3.16',
+      minNativeVersion: 8,
+      notes: 'canary',
+      file: 'bundle-0.3.16.zip',
+      publishedAt: '2026-12-15T12:00:00.000Z',
+    };
+    const zipBytes = Buffer.from('PK\x05\x06test');
+    writeFileSync(join(dir, 'bundle-0.3.15.zip'), zipBytes);
+    writeFileSync(join(dir, 'bundle-0.3.16.zip'), zipBytes);
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(stable));
+
+    // 无 canary 清单时回退到 stable
+    expect(service.resolveLatestForChannel('canary')).toEqual({
+      latest: { ...stable, sizeBytes: zipBytes.length },
+      channel: 'stable',
+    });
+
+    writeFileSync(join(dir, 'manifest-canary.json'), JSON.stringify(newerCanary));
+    // 普通 stable 请求绝不返回 canary
+    expect(service.resolveLatestForChannel('stable')).toEqual({
+      latest: { ...stable, sizeBytes: zipBytes.length },
+      channel: 'stable',
+    });
+    // canary 请求命中新版 canary
+    expect(service.resolveLatestForChannel('canary')).toEqual({
+      latest: { ...newerCanary, sizeBytes: zipBytes.length },
+      channel: 'canary',
+    });
+
+    // 当 stable 升到更高版本后，旧 canary 自动失效并回退 stable
+    const newerStable = { ...stable, version: '0.3.17', file: 'bundle-0.3.17.zip' };
+    writeFileSync(join(dir, 'bundle-0.3.17.zip'), zipBytes);
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(newerStable));
+    expect(service.resolveLatestForChannel('canary')).toEqual({
+      latest: { ...newerStable, sizeBytes: zipBytes.length },
+      channel: 'stable',
+    });
   });
 });

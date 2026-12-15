@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { AppBundleManifest } from '@gduthelp/shared';
+import { compareSemver, type AppBundleManifest, type AppUpdateChannel } from '@gduthelp/shared';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,6 +8,8 @@ import { ENV, type Env } from '../config/env.js';
 
 const BUNDLE_FILE_RE = /^bundle-[a-zA-Z0-9._-]+\.zip$/;
 const LATEST_APK_FILENAME = 'gdut-help-latest.apk';
+const STABLE_MANIFEST_FILE = 'manifest.json';
+const CANARY_MANIFEST_FILE = 'manifest-canary.json';
 
 const manifestSchema = z.object({
   version: z.string().trim().min(1).max(40),
@@ -37,27 +39,47 @@ export class AppUpdateService {
     this.otaDir = resolve(env.OTA_DIR || resolve(process.cwd(), 'ota-bundles'));
   }
 
-  getLatest(): AppBundleManifest | null {
-    const manifestPath = join(this.otaDir, 'manifest.json');
+  private readManifest(filename: string): AppBundleManifest | null {
+    const manifestPath = join(this.otaDir, filename);
     if (!existsSync(manifestPath)) return null;
     try {
       const raw = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
       const parsed = manifestSchema.safeParse(raw);
       if (!parsed.success) {
-        this.logger.warn(`OTA manifest.json 格式无效：${parsed.error.issues[0]?.message ?? 'unknown'}`);
+        this.logger.warn(`OTA ${filename} 格式无效：${parsed.error.issues[0]?.message ?? 'unknown'}`);
         return null;
       }
       const bundlePath = join(this.otaDir, parsed.data.file);
       if (!existsSync(bundlePath)) {
-        this.logger.warn(`OTA manifest 指向的文件不存在：${parsed.data.file}`);
+        this.logger.warn(`OTA ${filename} 指向的文件不存在：${parsed.data.file}`);
         return null;
       }
       const sizeBytes = parsed.data.sizeBytes ?? statSync(bundlePath).size;
       return { ...parsed.data, sizeBytes };
     } catch (err) {
-      this.logger.warn(`读取 OTA manifest.json 失败：${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(`读取 OTA ${filename} 失败：${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
+  }
+
+  getLatest(): AppBundleManifest | null {
+    return this.readManifest(STABLE_MANIFEST_FILE);
+  }
+
+  /** 按认证后的发布通道解析最新清单：仅通过校验的管理员返回 canary，其余严格停留于 stable */
+  resolveLatestForChannel(requested: AppUpdateChannel): {
+    latest: AppBundleManifest | null;
+    channel: AppUpdateChannel;
+  } {
+    const stable = this.readManifest(STABLE_MANIFEST_FILE);
+    if (requested !== 'canary') {
+      return { latest: stable, channel: 'stable' };
+    }
+    const canary = this.readManifest(CANARY_MANIFEST_FILE);
+    if (canary && (!stable || compareSemver(canary.version, stable.version) >= 0)) {
+      return { latest: canary, channel: 'canary' };
+    }
+    return { latest: stable, channel: 'stable' };
   }
 
   /** 是否在云端目录托管了最新版 APK 安装包 */
@@ -90,7 +112,7 @@ export class AppUpdateService {
     }
     const latest = this.getLatest();
     const safeVersion = latest?.version.replace(/[^a-zA-Z0-9._-]/g, '');
-    const filename = safeVersion ? `gdut-help-v${safeVersion}.apk` : 'gdut-help.apk';
+    const filename = safeVersion ? `YouHelp-v${safeVersion}.apk` : 'YouHelp.apk';
     return { filePath, filename };
   }
 

@@ -180,17 +180,53 @@ export async function jwGradesPayload(semesterCode = ''): Promise<string> {
   return '{"total":0,"rows":[]}';
 }
 
-/** 探测当前已登录教务会话中是否可直接读取体测数据 */
-export async function jwFitnessProbe(): Promise<string | null> {
-  const candidates = ['/xstzcs!getDataList.action', '/tzcs!getDataList.action', '/xstzcj!getDataList.action'];
+/**
+ * 直连广工教务系统拉取体测成绩（实测接口：xstccjxx!getDataList.action，公网与校园网均可访问）。
+ * 当会话已过期时，若 throwOnAuthError 为 true 则向上抛出 GdutAuthRequired 以便触发统一认证。
+ */
+export async function jwFitnessProbe(opts?: { throwOnAuthError?: boolean }): Promise<string | null> {
+  const candidates = [
+    '/xstccjxx!getDataList.action',
+    '/xstzcs!getDataList.action',
+    '/tzcs!getDataList.action',
+    '/xstzcj!getDataList.action',
+  ];
+  const looksLikeFitness = (text: string) =>
+    /肺活量|50米|体前屈|立定跳远|引体向上|仰卧起坐|1000米|800米|fhl|sg|tz|wsm|zwtqq|ldty|ytxs|ywqz|yqm|bbm|tczf|height/i.test(
+      text,
+    );
+
   for (const path of candidates) {
     try {
-      const res = await jwRequest(path, { method: 'POST', data: { page: '1', rows: '20' } });
-      if (res.status >= 400) continue;
-      const json = tryJsonText(res.data);
-      if (json && /肺活量|50米|体前屈|fhl|sg|tz|height/i.test(json)) return json;
+      const postRes = await jwRequest(path, {
+        method: 'POST',
+        data: { page: '1', rows: '100', sort: '', order: 'asc' },
+      });
+      if (postRes.status < 400) {
+        const json = tryJsonText(postRes.data);
+        if (json && looksLikeFitness(json)) return json;
+      }
     } catch (err) {
-      if (err instanceof GdutAuthRequired) return null;
+      if (err instanceof GdutAuthRequired) {
+        if (opts?.throwOnAuthError) throw err;
+        return null;
+      }
+    }
+
+    // 兼容 GET 方式（部分乘方教务 EasyUI datagrid 仅放行 GET）
+    if (path === '/xstccjxx!getDataList.action') {
+      try {
+        const getRes = await jwRequest(`${path}?page=1&rows=100`);
+        if (getRes.status < 400) {
+          const json = tryJsonText(getRes.data);
+          if (json && looksLikeFitness(json)) return json;
+        }
+      } catch (err) {
+        if (err instanceof GdutAuthRequired) {
+          if (opts?.throwOnAuthError) throw err;
+          return null;
+        }
+      }
     }
   }
   return null;
@@ -231,7 +267,7 @@ export async function jwEmptyClassroomsPayload(query: JwEmptyClassroomQuery): Pr
   // 1. 尝试从已登录的教务菜单页动态发现本校真实空教室 URL
   const discoveredPages: string[] = [];
   const discoveredActions: string[] = [];
-  const menuPaths = ['/login!welcome.action', '/new/welcome.page', '/xtgl!getMenu.action', '/login!getMenu.action'];
+  const menuPaths = ['/default!getMenu.action', '/login!welcome.action', '/new/welcome.page', '/xtgl!getMenu.action', '/login!getMenu.action'];
   for (const mp of menuPaths) {
     try {
       const res = await gdutRequest(JW_ORIGIN, mp, { allowSilentRenew: false });
@@ -350,10 +386,28 @@ export async function openJwEmptyRoomPage(url?: string | null): Promise<void> {
   });
 }
 
-/** 探测广工教务系统「培养方案完成情况 / 学分统计」 */
+/**
+ * 直连广工教务系统「学习情况概览 / 培养方案 / 教学计划」接口：
+ * 优先走实测确认的 xsxxqk!xxqkView.action、xsjhcx!getDataList.action 与 xsjxjhxx!getKcDataList.action。
+ */
 export async function jwCreditAuditPayload(): Promise<string | null> {
-  const form = { page: '1', rows: '60' };
+  // 1. 实测接口：右侧「学习情况概览」弹窗（含已修学分与模块汇总表格）
+  try {
+    const viewRes = await jwRequest('/xsxxqk!xxqkView.action');
+    if (viewRes.status < 400) {
+      const html = typeof viewRes.data === 'string' ? viewRes.data : JSON.stringify(viewRes.data);
+      if (/<tr\b/i.test(html) && /要求学分|计划学分|最低学分|应修学分|已修/.test(html)) {
+        return html;
+      }
+    }
+  } catch (err) {
+    if (err instanceof GdutAuthRequired) throw err;
+  }
+
+  // 2. 实测接口：培养方案查询（xsjhcx!getDataList.action）及历史兼容汇总接口
+  const form = { page: '1', rows: '100', sort: '', order: 'asc' };
   const candidates = [
+    '/xsjhcx!getDataList.action',
     '/xsxy!getDataList.action',
     '/xsgrpyfa!getDataList.action',
     '/pyfawc!getDataList.action',
@@ -365,19 +419,42 @@ export async function jwCreditAuditPayload(): Promise<string | null> {
       const res = await jwRequest(path, { method: 'POST', data: form });
       if (res.status >= 400) continue;
       const json = tryJsonText(res.data);
-      if (json && /yqxf|yxxf|qxxf|要求学分|已修学分|kcxz/i.test(json)) return json;
+      if (json && /yqxf|yxxf|qxxf|jhxf|byxf|要求学分|已修学分|kcxz|kcmc/i.test(json)) return json;
     } catch (err) {
       if (err instanceof GdutAuthRequired) throw err;
     }
   }
 
-  const pagePaths = ['/xsxy!xsxyList.action', '/xsgrpyfa!xsgrpyfaList.action'];
+  // 3. 实测接口：教学计划列表（xsjxjhxx!xsjxjhList.action?lx=01）→ 提取 jxjhdm → 计划课程数据
+  try {
+    const listRes = await jwRequest('/xsjxjhxx!xsjxjhList.action?lx=01');
+    if (listRes.status < 400) {
+      const listHtml = typeof listRes.data === 'string' ? listRes.data : JSON.stringify(listRes.data);
+      const codeMatch =
+        /jxjhdm\s*=\s*['"]?([A-Za-z0-9_-]{3,24})['"]?/i.exec(listHtml) ??
+        /viewJxjh\.action\?[^'"]*jxjhdm=([A-Za-z0-9_-]{3,24})/i.exec(listHtml);
+      if (codeMatch?.[1]) {
+        const kcRes = await jwRequest(`/xsjxjhxx!getKcDataList.action?jxjhdm=${encodeURIComponent(codeMatch[1])}`, {
+          method: 'POST',
+          data: { page: '1', rows: '300' },
+        });
+        if (kcRes.status < 400) {
+          const kcJson = tryJsonText(kcRes.data);
+          if (kcJson && /kcmc|xf|kcxz/i.test(kcJson)) return kcJson;
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof GdutAuthRequired) throw err;
+  }
+
+  const pagePaths = ['/xsjhcx!xsjhlist.action', '/xsxy!xsxyList.action', '/xsgrpyfa!xsgrpyfaList.action'];
   for (const pagePath of pagePaths) {
     try {
       const res = await jwRequest(pagePath);
       if (res.status >= 400) continue;
       const html = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
-      if (/<tr\b/i.test(html) && /要求学分|计划学分|最低学分/.test(html)) return html;
+      if (/<tr\b/i.test(html) && /要求学分|计划学分|最低学分|应修学分/.test(html)) return html;
     } catch (err) {
       if (err instanceof GdutAuthRequired) throw err;
     }
@@ -388,13 +465,15 @@ export async function jwCreditAuditPayload(): Promise<string | null> {
 
 /**
  * 直连广工教务抓取全校公共选修课与体育选课开课目录：
- * 自动依次探测「选课列表（公选/体育）」与「常年开放的全校开课/课程库查询」分页接口，
- * 最多拉取 5 页（1000 条）合并返回给 shared/parseElectiveCatalog 过滤入库。
+ * 优先走实测验证的 xsxklist 选课接口与 skrwcx 上课任务接口，最多拉取 5 页（1000 条）交给 shared 过滤入库。
  */
 export async function jwElectiveCatalogPayload(semesterCode: string): Promise<{ raw: string; assumeElective: boolean }> {
   const probeEndpoints: { path: string; extra: Record<string, string>; assumeElective: boolean }[] = [
-    { path: '/xsxk!getGgxxkList.action', extra: { xnxqdm: semesterCode }, assumeElective: true },
+    { path: '/xsxklist!getDataList.action', extra: { xnxqdm: semesterCode }, assumeElective: true },
+    { path: '/xsxklist!getXzkcList.action', extra: { xnxqdm: semesterCode }, assumeElective: true },
+    { path: '/skrwcx!getDataList.action', extra: { xnxqdm: semesterCode }, assumeElective: false },
     { path: '/xsxk!getDataList.action', extra: { xnxqdm: semesterCode, kclbdm: 'ggxxk' }, assumeElective: true },
+    { path: '/xsxk!getGgxxkList.action', extra: { xnxqdm: semesterCode }, assumeElective: true },
     { path: '/qxkbcx!getDataList.action', extra: { xnxqdm: semesterCode }, assumeElective: false },
     { path: '/jxrwwh!getDataList.action', extra: { xnxqdm: semesterCode }, assumeElective: false },
     { path: '/kckcx!getDataList.action', extra: { xnxqdm: semesterCode }, assumeElective: false },
@@ -439,11 +518,12 @@ export async function jwElectiveCatalogPayload(semesterCode: string): Promise<{ 
 }
 
 /**
- * 探测广工教务「等级考试 / 社会考试成绩」记录（含四六级历史成绩）：
+ * 直连广工教务「考级成绩 / 社会考试成绩」记录（实测接口：xskjcjxx!getDataList.action，含四六级历史成绩）：
  * 所有候选接口均以 allowSilentRenew:false + try/catch 隔离，避免不存在的路径误报登录过期。
  */
 export async function jwCetScoresPayload(): Promise<string> {
   const candidates = [
+    '/xskjcjxx!getDataList.action',
     '/xskjcj!getDataList.action',
     '/xsjdcj!getDataList.action',
     '/djkscj!getDataList.action',
@@ -452,10 +532,11 @@ export async function jwCetScoresPayload(): Promise<string> {
     '/shkscj!getDataList.action',
   ];
 
-  // 从教务菜单动态发现可能存在的考级/等级考试路径
-  try {
-    const menuRes = await gdutRequest(JW_ORIGIN, '/login!welcome.action', { allowSilentRenew: false });
-    if (menuRes.status < 400) {
+  // 从实测教务菜单动态发现考级/等级考试路径
+  for (const menuPath of ['/default!getMenu.action', '/login!welcome.action']) {
+    try {
+      const menuRes = await gdutRequest(JW_ORIGIN, menuPath, { allowSilentRenew: false });
+      if (menuRes.status >= 400) continue;
       const body = typeof menuRes.data === 'string' ? menuRes.data : JSON.stringify(menuRes.data);
       for (const m of body.matchAll(
         /(?:等级考试|社会考试|四六级|考级成绩)[\s\S]{0,180}?['"](\/?[a-zA-Z0-9_/-]+![a-zA-Z0-9_]+\.action)['"]|['"](\/?[a-zA-Z0-9_/-]+![a-zA-Z0-9_]+\.action)['"][\s\S]{0,180}?(?:等级考试|社会考试|四六级|考级成绩)/gi,
@@ -463,41 +544,67 @@ export async function jwCetScoresPayload(): Promise<string> {
         const raw = m[1] ?? m[2];
         if (!raw) continue;
         const p = raw.startsWith('/') ? raw : `/${raw}`;
-        if (!candidates.includes(p)) candidates.unshift(p);
+        if (!candidates.includes(p)) candidates.splice(1, 0, p);
       }
+    } catch {
+      // 忽略菜单探测失败
     }
-  } catch {
-    // 忽略菜单探测失败
   }
 
   for (const path of candidates) {
     try {
       const res = await gdutRequest(JW_ORIGIN, path, {
         method: 'POST',
-        data: { page: '1', rows: '50' },
+        data: { page: '1', rows: '100', sort: '', order: 'asc' },
         allowSilentRenew: false,
       });
-      if (res.status >= 400) continue;
-      const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
-      const json = tryJsonText(text);
-      if (json && /四级|六级|cet|英语/i.test(json)) return json;
-      if (/<tr\b/i.test(text) && /四级|六级|cet/i.test(text)) return text;
+      if (res.status < 400) {
+        const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
+        const json = tryJsonText(text);
+        if (json && /四级|六级|cet|英语/i.test(json)) return json;
+        if (/<tr\b/i.test(text) && /四级|六级|cet/i.test(text)) return text;
+      }
     } catch {
       // 安全尝试下一候选接口
     }
+
+    if (path === '/xskjcjxx!getDataList.action') {
+      try {
+        const getRes = await gdutRequest(JW_ORIGIN, `${path}?page=1&rows=100`, { allowSilentRenew: false });
+        if (getRes.status < 400) {
+          const json = tryJsonText(getRes.data);
+          if (json && /四级|六级|cet|英语/i.test(json)) return json;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // 列表页 HTML 兜底（xskjcjxx!kjcjList.action）
+  try {
+    const pageRes = await gdutRequest(JW_ORIGIN, '/xskjcjxx!kjcjList.action', { allowSilentRenew: false });
+    if (pageRes.status < 400) {
+      const html = typeof pageRes.data === 'string' ? pageRes.data : JSON.stringify(pageRes.data);
+      if (/<tr\b/i.test(html) && /四级|六级|cet/i.test(html)) return html;
+    }
+  } catch {
+    // ignore
   }
 
   return '';
 }
 
 /**
- * 探测广工教务「选课时间窗口」公告或配置页面，返回可解析的原始文本。
+ * 探测广工教务「选课时间窗口」页面，优先访问实测选课路由 xsxklist!xsmhxkList.action。
  */
 export async function jwSelectionWindowsPayload(): Promise<string> {
   const candidates = [
+    '/xsxklist!xsmhxkList.action',
+    '/xsxklist!xsmhxsxk.action',
     '/xsxk!xsxkList.action',
+    '/xsxklist!getDataList.action',
     '/xsxk!getXksj.action',
-    '/xskc!getXksj.action',
     '/xsxk!getDataList.action',
     '/login!welcome.action',
   ];

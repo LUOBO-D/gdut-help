@@ -17,7 +17,7 @@ import { toast } from '../../lib/toast-store';
 
 /**
  * 「我的 → 广工统一认证」总控卡片：
- * 一次登录广工统一身份认证，全局复用于课表、考试、绩点、学分、空教室、二课与公选课目录；
+ * 一次登录广工统一身份认证，全局复用于课表、考试、绩点、学分、体测、空教室与公选课目录；
  * 自动开启持久 Cookie 保护、CAS 静默无感续期与前台 15 分钟保活，最大程度减少重复认证。
  */
 export function GdutAuthCard() {
@@ -75,8 +75,8 @@ export function GdutAuthCard() {
       : status === 'expired'
         ? '会话需续期'
         : autoClearAfterSync
-          ? '未留存会话（推荐）'
-          : '未连接';
+          ? '用完即焚 · 每次清除'
+          : '未连接（默认长期保活）';
   const dotColor =
     status === 'connected' ? 'bg-emerald-500' : status === 'expired' ? 'bg-amber-500' : 'bg-current/30';
 
@@ -92,7 +92,7 @@ export function GdutAuthCard() {
             </span>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
-            本机直连广工教务同步课表、考试、绩点、学分与空教室，账号密码与学校 Cookie 绝不上传至 GDUT Help 服务器。
+            本机直连广工教务同步课表、考试、绩点、学分与空教室，账号密码与学校 Cookie 绝不上传至 YouHelp 服务器。
           </p>
         </div>
       </div>
@@ -134,11 +134,11 @@ export function GdutAuthCard() {
           <div className="border-t border-current/10 pt-2">
             <Switch
               checked={autoClearAfterSync}
-              label="同步后自动清除教务会话（用完即焚）"
+              label="同步后立即清除教务会话（用完即焚）"
               description={
                 autoClearAfterSync
-                  ? '已开启：全量同步完成后立刻清空本机学校 Cookie，不持久保留教务登录态'
-                  : '已关闭：保留 14 天持久会话与 CAS 静默续期，减少重复认证'
+                  ? '已开启：全量同步完成后立刻清空本机学校 Cookie，适合公用设备或高隐私场景'
+                  : '已默认开启持久保活：保留 14 天会话与 CAS 静默续期；退出账号或点击「清除本地 Cookie」随时清空'
               }
               onChange={(checked) => {
                 setAutoClearAfterSync(checked);

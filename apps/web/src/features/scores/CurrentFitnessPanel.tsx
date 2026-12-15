@@ -92,8 +92,8 @@ export function CurrentFitnessPanel({
           <h2 className="mt-1 text-base font-semibold">暂未查询到本学年体测成绩</h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">
             {isNative
-              ? '聚焦当前学年：在校园网或 VPN 环境下可一键直连广工体测系统查询并自动刷新，也可手动录入即时按国家标准算分。'
-              : '聚焦当前学年：安卓 App 支持直连广工体测系统自动更新，网页端可手动录入或直接粘贴公众号成绩实时算分。'}
+              ? '聚焦当前学年：支持公网与校园网直接通过广工教务系统（xstccjxx）拉取并自动刷新体测成绩，也可手动录入按国家标准算分。'
+              : '聚焦当前学年：安卓 App 支持直连广工教务系统自动更新，网页端可手动录入或直接粘贴成绩实时算分。'}
           </p>
           {syncHint && <p className="mt-3 rounded-2xl bg-amber-400/18 px-3 py-2 text-xs leading-relaxed">{syncHint}</p>}
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">

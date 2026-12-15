@@ -62,7 +62,7 @@ function parseStudyTab(params: URLSearchParams): StudyTab | null {
 }
 
 function parseScoreSub(raw: string | null): ScoresSubTab | null {
-  if (raw === 'gpa' || raw === 'credits' || raw === 'secondClass' || raw === 'fitness' || raw === 'cet') return raw;
+  if (raw === 'gpa' || raw === 'credits' || raw === 'fitness' || raw === 'cet') return raw;
   return null;
 }
 
@@ -195,7 +195,7 @@ export function TimetablePage() {
           ? `待考 ${upcomingExamCount} 场 · 点击考场可一键 3D 导航`
           : '考试日程与考场 3D 导航'
         : activeTab === 'scores'
-          ? '绩点 · 学分 · 二课 · 体测 · 四六级'
+          ? '绩点 · 学分 · 体测 · 四六级'
           : activeTab === 'reviews'
             ? '选课时间提醒 · 公选与体育评价共享库'
             : '广工教学日历 · 周次进度与放假倒计时';

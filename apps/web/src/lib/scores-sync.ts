@@ -162,8 +162,8 @@ export function syncGradesFromSchool(opts: {
 }
 
 /**
- * 直连广工体测系统查询「当前学年」体测成绩并自动同步到后端。
- * 仅保留当前学年，避免拉取历史多年造成冗余。
+ * 直连广工教务系统（xstccjxx!getDataList.action，公网与校园网均可访问）查询「当前学年」体测成绩，
+ * 并在教务暂未录入时自动兜底尝试校内体测系统（tzcs.gdut.edu.cn）。
  */
 export function syncCurrentFitnessFromSchool(opts: {
   interactive: boolean;
@@ -178,34 +178,46 @@ export function syncCurrentFitnessFromSchool(opts: {
 
   const task = (async (): Promise<SyncOutcome> => {
     if (!isNative) {
-      return { status: 'error', message: '网页端受校园网与跨域限制，请使用安卓 App 直连查询或手动录入' };
+      return { status: 'error', message: '网页端受跨域限制，请使用安卓 App 直连教务查询或手动录入' };
     }
 
-    const tzcs = await import('./tzcs');
-    const fetchWithAuth = async (): Promise<string | null> => {
+    const jw = await import('./jw');
+    const fetchFromJw = async (): Promise<string | null | '__CANCELLED__'> => {
       try {
-        return await tzcs.fetchTzcsFitnessPayload();
+        return await jw.jwFitnessProbe({ throwOnAuthError: true });
       } catch (err) {
-        if (!(err instanceof tzcs.TzcsLoginRequired)) throw err;
-        if (!opts.interactive) return null;
-        const ok = await tzcs.loginToTzcs();
+        if (!(err instanceof jw.JwLoginRequired)) return null;
+        if (!opts.interactive) return '__LOGIN_REQUIRED__';
+        const ok = await jw.loginToJw();
         if (!ok) return '__CANCELLED__';
-        return tzcs.fetchTzcsFitnessPayload();
+        return jw.jwFitnessProbe({ throwOnAuthError: false });
       }
     };
 
     try {
-      const raw = await fetchWithAuth();
+      let raw = await fetchFromJw();
       if (raw === '__CANCELLED__') {
-        return { status: 'cancelled', message: '已取消体测系统登录' };
+        return { status: 'cancelled', message: '已取消统一身份认证登录' };
       }
-      if (raw === null) {
-        return { status: 'login-required', message: '体测系统登录已过期，点击「直接查询」登录后自动拉取本学年成绩' };
+      if (raw === '__LOGIN_REQUIRED__') {
+        return { status: 'login-required', message: '教务会话已过期，点击「直接查询」重新认证后自动拉取本学年体测' };
       }
-      if (!raw.trim()) {
+
+      // 教务暂未返回体测数据时，静默兜底尝试校内 tzcs.gdut.edu.cn（不因校内网不可达而误报错）
+      if (!raw || !raw.trim()) {
+        try {
+          const tzcs = await import('./tzcs');
+          const fromTzcs = await tzcs.fetchTzcsFitnessPayload();
+          if (fromTzcs.trim()) raw = fromTzcs;
+        } catch {
+          // 校外网络访问 tzcs.gdut.edu.cn 超时属于正常现象，直接走下方空数据提示
+        }
+      }
+
+      if (!raw || !raw.trim()) {
         return {
           status: 'empty',
-          message: `暂未在体测系统查到 ${academicYear} 学年成绩（通常在体测结束约 3 天后上传）`,
+          message: `暂未在教务系统查到 ${academicYear} 学年体测成绩（通常在体测结束并由体育学院上报后出现）`,
         };
       }
 
@@ -221,7 +233,7 @@ export function syncCurrentFitnessFromSchool(opts: {
         writeTimestamp(LAST_FITNESS_SYNC_KEY, Date.now());
         return {
           status: 'empty',
-          message: `体测系统暂未发布 ${academicYear} 学年成绩，待学校上传后会自动更新`,
+          message: `教务系统暂未发布 ${academicYear} 学年体测成绩，待学校上传后会自动更新`,
         };
       }
 
@@ -241,7 +253,7 @@ export function syncCurrentFitnessFromSchool(opts: {
         message: `已更新 ${academicYear} 学年体测成绩`,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '查询体测成绩失败，请确认已连校园网或 VPN';
+      const msg = err instanceof Error ? err.message : '查询体测成绩失败，请稍后重试';
       return { status: 'error', message: msg };
     }
   })();
@@ -304,13 +316,13 @@ export async function syncCreditAuditFromSchool(opts: {
   return gradeRes;
 }
 
-/** 直连广工第二课堂 / 网上办事大厅拉取当前学年与学期时长记录 */
+/** 尝试从广工教务「创新项目」辅助同步记录；完整二课时长请按指引在企业微信工作台查看并粘贴导入 */
 export async function syncSecondClassFromSchool(opts: {
   interactive: boolean;
   queryClient: QueryClient;
 }): Promise<SyncOutcome> {
   if (!isNative) {
-    return { status: 'error', message: '网页端受跨域限制，请使用安卓 App 直连查询或点击「粘贴导入」' };
+    return { status: 'error', message: '广工第二课堂时长请打开「企业微信 → 工作台」查看，复制后点「粘贴导入」即可存档统计' };
   }
 
   try {
@@ -321,10 +333,10 @@ export async function syncSecondClassFromSchool(opts: {
     } catch (err) {
       if (!(err instanceof sc.SecondClassLoginRequired)) throw err;
       if (!opts.interactive) {
-        return { status: 'login-required', message: '二课系统登录已过期，点击「查询同步」重新认证' };
+        return { status: 'login-required', message: '教务会话已过期，点击同步重新认证' };
       }
       const ok = await sc.loginToSecondClass();
-      if (!ok) return { status: 'cancelled', message: '已取消第二课堂登录' };
+      if (!ok) return { status: 'cancelled', message: '已取消统一身份认证' };
       raw = await sc.fetchSecondClassRawPayload();
     }
 
@@ -332,7 +344,7 @@ export async function syncSecondClassFromSchool(opts: {
     if (parsed.length === 0) {
       return {
         status: 'empty',
-        message: '学校二课系统暂未返回可解析的活动列表，可直接点击「粘贴导入」或「记录活动」',
+        message: '广工第二课堂完整时长仅在「企业微信 → 工作台」展示（受企微授权隔离），查到后点「粘贴导入」或「手动记一笔」即可统计进度。',
       };
     }
 
@@ -344,11 +356,11 @@ export async function syncSecondClassFromSchool(opts: {
 
     const msg =
       res.added > 0 || res.updated > 0
-        ? `已同步第二课堂：新增 ${res.added} 条、更新 ${res.updated} 条`
-        : `已是最新第二课堂时长（共 ${res.total} 条记录）`;
+        ? `已从教务同步创新项目：新增 ${res.added} 条、更新 ${res.updated} 条`
+        : `已是最新记录（共 ${res.total} 条）`;
     return { status: 'synced', added: res.added, changed: res.updated, total: res.total, message: msg };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '查询第二课堂失败，请确认校园网连接或改用粘贴导入';
+    const msg = err instanceof Error ? err.message : '同步失败，建议在企业微信查看后直接粘贴导入';
     return { status: 'error', message: msg };
   }
 }

@@ -381,7 +381,7 @@ export function AccountSecurityCard({
           <div className="surface-subtle rounded-2xl p-3.5">
             <p className="text-sm font-semibold text-fg">1. 教务密码与 Cookie 绝不经过服务器</p>
             <p className="mt-1">
-              广工统一身份认证全程在你的手机本地 WebView 直连学校官网完成，GDUT Help 后端从不采集、不缓存也不记录你的统一认证密码或教务 Cookie；默认开启「用完即焚」，全量同步完成后自动清除本地学校 Cookie。
+              广工统一身份认证全程在你的手机本地 WebView 直连学校官网完成，YouHelp 后端从不采集、不缓存也不记录你的统一认证密码或教务 Cookie；默认开启「用完即焚」，全量同步完成后自动清除本地学校 Cookie。
             </p>
           </div>
 

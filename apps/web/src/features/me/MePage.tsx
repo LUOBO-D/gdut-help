@@ -40,6 +40,7 @@ import { GdutAuthCard } from './GdutAuthCard';
 import { ReminderSettings } from './ReminderSettings';
 import { SemesterSettings } from './SemesterSettings';
 import { useUpdateProfile } from './useUpdateProfile';
+import { WidgetSettingsCard } from './WidgetSettingsCard';
 
 export function MePage() {
   const user = useAuth((s) => s.user);
@@ -110,6 +111,7 @@ export function MePage() {
             </button>
           </GlassCard>
           <ReminderSettings />
+          <WidgetSettingsCard />
         </section>
 
         {user.role === 'admin' && (

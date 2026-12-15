@@ -18,6 +18,7 @@ export function RootLayout() {
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const isMapRoute = pathname.startsWith('/map');
+  const isOfficialRoute = pathname.startsWith('/official');
   const { scene, timePhase } = useScene();
   const status = useAuth((s) => s.status);
   const showFps = useQualityStore((s) => s.showFps);
@@ -50,8 +51,8 @@ export function RootLayout() {
 
   return (
     <>
-      {/* 校园 3D 地图拥有独立昼夜天空与 WebGL 上下文，进入 /map 时暂停全局天空背景避免双 WebGL 争抢移动端显存 */}
-      {!isMapRoute && <SkyBackground scene={scene} timePhase={timePhase} />}
+      {/* 校园 3D 地图与官网均拥有独立视觉背景，跳过全局 WebGL 天空背景以保持极速渲染与显存节制 */}
+      {!isMapRoute && !isOfficialRoute && <SkyBackground scene={scene} timePhase={timePhase} />}
       <OfflineBanner />
       {showFps && <FpsMeter />}
       <Outlet />

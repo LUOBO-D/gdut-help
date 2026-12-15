@@ -104,7 +104,7 @@ export function NativeNotifySettings() {
         在电脑上新建的待办，要打开一次 App 才会写进手机。
       </p>
       <p className="text-fg-muted">
-        一加 / OPPO 手机还需要：设置 → 应用 → GDUT Help → 耗电管理，选「允许后台行为」，并打开「自启动」，否则重启手机后提醒可能失效。
+        一加 / OPPO 手机还需要：设置 → 应用 → YouHelp → 耗电管理，选「允许后台行为」，并打开「自启动」，否则重启手机后提醒可能失效。
         通知 → 待办提醒里打开「横幅通知」「锁屏通知」「响铃」，否则提醒只会安静地出现在通知栏里。
       </p>
       <Button variant="ghost" className="w-full" disabled={!displayOk} onClick={() => void test()}>

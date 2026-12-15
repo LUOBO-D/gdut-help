@@ -1,11 +1,93 @@
 import { motion } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { ErrorBoundary, PageErrorFallback } from '../components/ErrorBoundary';
 import { SideNav } from '../components/SideNav';
 import { TabBar } from '../components/TabBar';
+import { useAuth } from '../lib/auth-store';
 import { initGdutSessionKeepAlive } from '../lib/gdut-auth';
+import { isNative } from '../lib/platform';
+import { useExams, useTimetable, useTodos, useWeather } from '../lib/queries';
 import { useAppShortcuts } from '../lib/use-shortcuts';
+import { buildWidgetSnapshot, syncNativeWidget, useWidgetPrefs } from '../lib/widget-bridge';
+
+function useWidgetSync() {
+  const status = useAuth((s) => s.status);
+  const campusId = useAuth((s) => s.user?.campusId ?? null);
+  const { data: timetable } = useTimetable();
+  const { data: examData } = useExams();
+  const { data: todos } = useTodos();
+  const { data: weather } = useWeather();
+  const theme = useWidgetPrefs((s) => s.theme);
+  const accent = useWidgetPrefs((s) => s.accent);
+  const fontSize = useWidgetPrefs((s) => s.fontSize);
+  const bgOpacity = useWidgetPrefs((s) => s.bgOpacity);
+  const imageOpacity = useWidgetPrefs((s) => s.imageOpacity);
+  const showNextClass = useWidgetPrefs((s) => s.showNextClass);
+  const showUpcomingList = useWidgetPrefs((s) => s.showUpcomingList);
+  const showWeather = useWidgetPrefs((s) => s.showWeather);
+  const showExam = useWidgetPrefs((s) => s.showExam);
+  const showTodo = useWidgetPrefs((s) => s.showTodo);
+  const showVacation = useWidgetPrefs((s) => s.showVacation);
+  const showCustomNote = useWidgetPrefs((s) => s.showCustomNote);
+  const customNote = useWidgetPrefs((s) => s.customNote);
+
+  const snapshot = useMemo(() => {
+    if (!isNative || status !== 'authenticated') return null;
+    return buildWidgetSnapshot({
+      timetable,
+      exams: examData?.exams,
+      todos,
+      weather,
+      campusId,
+      prefs: {
+        theme,
+        accent,
+        fontSize,
+        bgOpacity,
+        imageOpacity,
+        showNextClass,
+        showUpcomingList,
+        showWeather,
+        showExam,
+        showTodo,
+        showVacation,
+        showCustomNote,
+        customNote,
+      },
+    });
+  }, [
+    status,
+    campusId,
+    timetable,
+    examData?.exams,
+    todos,
+    weather,
+    theme,
+    accent,
+    fontSize,
+    bgOpacity,
+    imageOpacity,
+    showNextClass,
+    showUpcomingList,
+    showWeather,
+    showExam,
+    showTodo,
+    showVacation,
+    showCustomNote,
+    customNote,
+  ]);
+
+  const lastSignatureRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const signature = JSON.stringify({ ...snapshot, updatedAt: 0 });
+    if (signature === lastSignatureRef.current) return;
+    lastSignatureRef.current = signature;
+    void syncNativeWidget(JSON.stringify(snapshot));
+  }, [snapshot]);
+}
 
 /**
  * 登录后的主框架：手机底部标签栏 / 电脑侧边栏。
@@ -16,6 +98,7 @@ import { useAppShortcuts } from '../lib/use-shortcuts';
  */
 export function AppShell() {
   useAppShortcuts();
+  useWidgetSync();
   const { pathname } = useLocation();
 
   // 安卓端前台轻量心跳保活：已连接广工统一认证时每 15 分钟保活，避免教务会话闲置掉线

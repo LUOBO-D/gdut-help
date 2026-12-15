@@ -1,7 +1,7 @@
 /**
  * 广东工业大学统一身份认证网关与三层长效会话保活引擎（仅安卓端激活，数据全程本机直连学校）。
  *
- * 所有需要访问广工教务/二课/公选课的功能统一走本模块，实现「一次认证、全 App 复用」：
+ * 所有需要访问广工教务/公选课的功能统一走本模块，实现「一次认证、全 App 复用」：
  * 1. 持久 Cookie 写入：拦截学校 Set-Cookie 并写入显式过期时间，防止 Capacitor 启动时 removeSessionCookies() 清空登录态；
  * 2. CAS 静默无感续期：教务子系统 JSESSIONID 闲置过期时，自动在后台复用 authserver.gdut.edu.cn 票据换取新会话并重试原请求，零弹窗打扰；
  * 3. 前台轻量心跳保活：App 处于前台且已连接认证时每 15 分钟保活一次，大幅延长学校会话存活期。
@@ -14,6 +14,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { isNative } from './platform';
 import { keys } from './queries';
+import { flushNativeCookies } from './widget-bridge';
 
 export const JW_ORIGIN = 'https://jxfw.gdut.edu.cn';
 export const AUTH_ORIGIN = 'https://authserver.gdut.edu.cn';
@@ -31,8 +32,10 @@ interface PersistedAuthState {
   connectedAt: string | null;
   lastVerifiedAt: string | null;
   lastSyncAllAt: string | null;
-  /** 安全隐私模式：全量同步完成后自动清除本机教务 Cookie（用完即焚），默认开启 */
+  /** 安全隐私模式：全量同步完成后立即清除本机教务 Cookie（用完即焚），默认关闭以保留 14 天免重复登录 */
   autoClearAfterSync: boolean;
+  /** 记录用户是否主动切换过用完即焚开关，未切换过的老版本统一升级为默认持久保活 */
+  autoClearUserSet: boolean;
 }
 
 interface GdutAuthStore extends PersistedAuthState {
@@ -51,12 +54,14 @@ function loadState(): PersistedAuthState {
       const parsed = JSON.parse(raw) as Partial<PersistedAuthState>;
       const status: GdutAuthStatus =
         parsed.status === 'connected' || parsed.status === 'expired' ? parsed.status : 'disconnected';
+      const autoClearUserSet = parsed.autoClearUserSet === true;
       return {
         status,
         connectedAt: typeof parsed.connectedAt === 'string' ? parsed.connectedAt : null,
         lastVerifiedAt: typeof parsed.lastVerifiedAt === 'string' ? parsed.lastVerifiedAt : null,
         lastSyncAllAt: typeof parsed.lastSyncAllAt === 'string' ? parsed.lastSyncAllAt : null,
-        autoClearAfterSync: typeof parsed.autoClearAfterSync === 'boolean' ? parsed.autoClearAfterSync : true,
+        autoClearAfterSync: autoClearUserSet ? Boolean(parsed.autoClearAfterSync) : false,
+        autoClearUserSet,
       };
     }
   } catch {
@@ -67,7 +72,8 @@ function loadState(): PersistedAuthState {
     connectedAt: null,
     lastVerifiedAt: null,
     lastSyncAllAt: null,
-    autoClearAfterSync: true,
+    autoClearAfterSync: false,
+    autoClearUserSet: false,
   };
 }
 
@@ -102,6 +108,7 @@ export const useGdutAuthStore = create<GdutAuthStore>((set, get) => ({
       lastVerifiedAt: now,
       lastSyncAllAt: prev.lastSyncAllAt,
       autoClearAfterSync: prev.autoClearAfterSync,
+      autoClearUserSet: prev.autoClearUserSet,
     };
     saveState(next);
     set(next);
@@ -121,6 +128,7 @@ export const useGdutAuthStore = create<GdutAuthStore>((set, get) => ({
       lastVerifiedAt: null,
       lastSyncAllAt: options?.keepSyncMeta ? prev.lastSyncAllAt : null,
       autoClearAfterSync: prev.autoClearAfterSync,
+      autoClearUserSet: prev.autoClearUserSet,
     };
     saveState(next);
     set(next);
@@ -134,6 +142,7 @@ export const useGdutAuthStore = create<GdutAuthStore>((set, get) => ({
       lastVerifiedAt: now,
       lastSyncAllAt: now,
       autoClearAfterSync: prev.autoClearAfterSync,
+      autoClearUserSet: prev.autoClearUserSet,
     };
     saveState(next);
     set(next);
@@ -146,6 +155,7 @@ export const useGdutAuthStore = create<GdutAuthStore>((set, get) => ({
       lastVerifiedAt: prev.lastVerifiedAt,
       lastSyncAllAt: prev.lastSyncAllAt,
       autoClearAfterSync: enabled,
+      autoClearUserSet: true,
     };
     saveState(next);
     set(next);
@@ -212,6 +222,7 @@ async function persistResponseCookies(originUrl: string, headers: Record<string,
       // 忽略单条写入失败
     }
   }
+  void flushNativeCookies();
 }
 
 const renewFlights = new Map<string, Promise<boolean>>();
@@ -317,7 +328,7 @@ export interface ConnectGdutOptions {
 }
 
 /**
- * 打开广工官方统一身份认证页（一次登录同时打通教务、课表、考试、绩点、学分、空教室、公选课与二课）。
+ * 打开广工官方统一身份认证页（一次登录同时打通教务、课表、考试、绩点、学分、体测、空教室与公选课）。
  * 登录成功后自动加固会话 Cookie 并更新全局认证状态。
  */
 export async function connectGdutAuth({
@@ -374,6 +385,7 @@ export async function connectGdutAuth({
 
   if (loggedIn) {
     useGdutAuthStore.getState().markConnected();
+    void flushNativeCookies();
     // 立即用轻量请求触发一次 Cookie 持久化写入，并预热教务会话
     void gdutRequest(JW_ORIGIN, '/xsgrkbcx!getXsgrbkList.action', { allowSilentRenew: true }).catch(() => undefined);
   }
@@ -395,6 +407,7 @@ export async function disconnectGdutAuth(options?: { keepSyncMeta?: boolean }): 
     } catch {
       // ignore
     }
+    void flushNativeCookies();
   }
   useGdutAuthStore.getState().markDisconnected(options);
 }

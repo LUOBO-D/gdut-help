@@ -19,6 +19,8 @@
     "db:migrate": "pnpm --filter @gduthelp/server exec prisma migrate dev",
     "ota:pack": "node scripts/publish-ota.mjs",
     "ota:cloud": "node scripts/deploy-ota-cloud.mjs",
+    "ota:canary": "node scripts/deploy-ota-cloud.mjs --channel=canary",
+    "ota:promote": "node scripts/deploy-ota-cloud.mjs --promote",
     "apk:release": "node scripts/build-release-apk.mjs"
   }
 }

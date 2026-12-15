@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // 自定义原生插件必须在 super.onCreate 之前注册，才能被 Capacitor Bridge 加载
         registerPlugin(SecureTokenPlugin.class);
+        registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
 
         // 发布包强制关闭 WebView 远程调试（chrome://inspect），仅本地 Debug 构建可调试

@@ -317,7 +317,7 @@ function SecondClassImportBody({
   return (
     <div className="space-y-5 pb-2">
       <section className="space-y-2.5">
-        <p className="text-xs font-semibold text-fg-muted">智能粘贴导入（Better Me / 办事大厅 / i志愿表格）</p>
+        <p className="text-xs font-semibold text-fg-muted">智能粘贴导入（广工企业微信「第二课堂」 / 学工系统 / i志愿表格）</p>
         <textarea
           value={raw}
           onChange={(e) => setRaw(e.target.value)}

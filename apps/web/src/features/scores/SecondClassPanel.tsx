@@ -7,10 +7,12 @@ import {
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { GlassCard } from '../../components/GlassCard';
-import { ClockIcon } from '../../components/icons';
+import { ClockIcon, ExternalLinkIcon } from '../../components/icons';
 import { CardSkeleton } from '../../components/Skeleton';
+import { openOfficialWebPage } from '../../lib/jw';
 import { isNative } from '../../lib/platform';
 import { formatRelativeSyncTime } from '../../lib/scores-sync';
+import { GDUT_WECOM_GUIDE_URL, GDUT_XSGL_STUDENT_URL } from '../../lib/second-class';
 import type { SecondClassDraft } from './SecondClassEditorSheet';
 
 type Scope = 'semester' | 'year';
@@ -138,20 +140,50 @@ export function SecondClassPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isNative && (
-            <Button className="h-9 px-3.5 text-xs" loading={syncing} onClick={onSync}>
-              查询广工二课
-            </Button>
-          )}
-          <Button variant={isNative ? 'ghost' : 'primary'} className="h-9 px-3.5 text-xs" onClick={onOpenImport}>
+          <Button className="h-9 px-3.5 text-xs" onClick={onOpenImport}>
             粘贴导入 / 调目标
           </Button>
           <Button variant="ghost" className="h-9 px-3.5 text-xs" onClick={() => onAdd({})}>
             手动记一笔
           </Button>
+          {isNative && (
+            <Button variant="ghost" className="h-9 px-3.5 text-xs" loading={syncing} onClick={onSync}>
+              同步教务创新项
+            </Button>
+          )}
         </div>
 
-        {syncHint && <p className="text-xs text-amber-600 dark:text-amber-400">{syncHint}</p>}
+        {/* 广工官方第二课堂查时长指引（企业微信工作台） */}
+        <div className="surface-subtle space-y-2 rounded-2xl p-3.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-fg">广工第二课堂官方入口 · 企业微信工作台</span>
+            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">企微端授权</span>
+          </div>
+          <ol className="space-y-1 text-[11px] leading-relaxed text-fg-muted">
+            <li>1. 打开手机「企业微信」→ 进入「广东工业大学」→ 底部「工作台」→ 点开「第二课堂」查看实时时长。</li>
+            <li>2. 因企业微信工作台实行端内授权隔离，查看后可直接复制活动列表到上方「粘贴导入」或点「手动记一笔」存档对照目标。</li>
+          </ol>
+          <div className="flex flex-wrap gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => void openOfficialWebPage(GDUT_WECOM_GUIDE_URL)}
+              className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-medium text-accent transition-opacity hover:opacity-85"
+            >
+              <ExternalLinkIcon size={11} />
+              企微激活攻略
+            </button>
+            <button
+              type="button"
+              onClick={() => void openOfficialWebPage(GDUT_XSGL_STUDENT_URL)}
+              className="surface-subtle surface-subtle-hover inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-fg-muted hover:text-fg"
+            >
+              <ExternalLinkIcon size={11} />
+              学工系统（劳动/综测）
+            </button>
+          </div>
+        </div>
+
+        {syncHint && <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">{syncHint}</p>}
       </GlassCard>
 
       {/* 六大第二课堂模块时长分布 */}

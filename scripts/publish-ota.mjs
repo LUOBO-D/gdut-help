@@ -31,6 +31,7 @@ function parseArgs(argv) {
   let minNativeVersion = 7;
   let forceUpgrade = false;
   let skipBuild = false;
+  let channel = 'stable';
 
   for (const arg of argv) {
     if (arg === '--skip-build') {
@@ -39,6 +40,8 @@ function parseArgs(argv) {
       forceUpgrade = true;
     } else if (arg.startsWith('--min-native=')) {
       minNativeVersion = Number.parseInt(arg.slice('--min-native='.length), 10);
+    } else if (arg.startsWith('--channel=')) {
+      channel = arg.slice('--channel='.length).trim().toLowerCase();
     } else if (arg.startsWith('--notes-file=')) {
       notesFile = arg.slice('--notes-file='.length).trim();
     } else if (arg.startsWith('--apk-url=')) {
@@ -65,7 +68,11 @@ function parseArgs(argv) {
     console.error('--min-native 必须是正整数');
     process.exit(1);
   }
-  return { version, notes: notes || `热更新 v${version}`, minNativeVersion, forceUpgrade, apkUrl: apkUrl || undefined, skipBuild };
+  if (channel !== 'stable' && channel !== 'canary') {
+    console.error('--channel 仅支持 stable 或 canary');
+    process.exit(1);
+  }
+  return { version, notes: notes || `热更新 v${version}`, minNativeVersion, forceUpgrade, apkUrl: apkUrl || undefined, skipBuild, channel };
 }
 
 // IEEE 802.3 CRC-32 表
@@ -175,7 +182,7 @@ function createZipBuffer(files) {
 }
 
 function main() {
-  const { version, notes, minNativeVersion, forceUpgrade, apkUrl, skipBuild } = parseArgs(process.argv.slice(2));
+  const { version, notes, minNativeVersion, forceUpgrade, apkUrl, skipBuild, channel } = parseArgs(process.argv.slice(2));
   const env = { ...process.env, VITE_APP_VERSION: version };
 
   if (!skipBuild) {
@@ -211,13 +218,18 @@ function main() {
     ...(forceUpgrade ? { forceUpgrade: true } : {}),
     publishedAt: new Date().toISOString(),
   };
-  writeFileSync(join(otaDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf-8');
+  const manifestFile = channel === 'canary' ? 'manifest-canary.json' : 'manifest.json';
+  writeFileSync(join(otaDir, manifestFile), `${JSON.stringify(manifest, null, 2)}\n`, 'utf-8');
 
   const sizeMb = (zipBuf.length / (1024 * 1024)).toFixed(2);
   console.log('');
   console.log(`[OTA] 打包完成：${zipPath} (${sizeMb} MB, ${files.length} 个文件)`);
   console.log(`[OTA] SHA-256: ${sha256}`);
-  console.log(`[OTA] 已更新 ${join(otaDir, 'manifest.json')}，用户打开 App 后将看到更新说明弹窗并自主选择是否更新。`);
+  console.log(
+    channel === 'canary'
+      ? `[OTA] 已更新管理员灰度清单 ${join(otaDir, manifestFile)}（仅管理员账号可见，普通用户不受影响）。`
+      : `[OTA] 已更新 ${join(otaDir, manifestFile)}，用户打开 App 后将看到更新说明弹窗并自主选择是否更新。`,
+  );
 }
 
 main();

@@ -1,7 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">GDUT Help</string>
-    <string name="title_activity_main">GDUT Help</string>
+    <string name="app_name">YouHelp</string>
+    <string name="title_activity_main">YouHelp</string>
     <string name="package_name">io.github.luobod.gduthelp</string>
     <string name="custom_url_scheme">io.github.luobod.gduthelp</string>
+    <string name="widget_strip_label">下节课极简横条 (4×1)</string>
+    <string name="widget_strip_desc">不占桌面图标位，单行展示下节课与教室号，拖大后自动展开详情</string>
+    <string name="widget_next_class_label">下节课教室 (2×2)</string>
+    <string name="widget_next_class_desc">桌面大号显示下节课课程名与上课教室，随下课时间自动切换</string>
+    <string name="widget_dashboard_label">自定义校园看板 (4×2)</string>
+    <string name="widget_dashboard_desc">自由开关下节课、后续课表、考试倒计时、待办与实时天气</string>
+    <string name="widget_empty_hint">点击打开 YouHelp 查看课表</string>
 </resources>

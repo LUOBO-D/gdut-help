@@ -232,7 +232,7 @@ function normalizeError(err: unknown): LocationError {
       : null;
 
   if (code === 1 || /denied|permission/i.test(msg)) {
-    return new LocationError('denied', '定位权限未开启，请在手机系统设置中允许 GDUT Help 使用位置信息');
+    return new LocationError('denied', '定位权限未开启，请在手机系统设置中允许 YouHelp 使用位置信息');
   }
   if (code === 3 || /timeout/i.test(msg)) {
     return new LocationError('timeout', '获取 GPS 信号超时，建议到室外开阔处再试一次');

@@ -1,7 +1,6 @@
 import {
   DEFAULT_CREDIT_PLAN,
   defaultAcademicYear,
-  defaultSemesterCode,
   parseJwCetScores,
   type CetRecord,
   type CetSyncResult,
@@ -19,7 +18,6 @@ import {
   useCreditPlan,
   useCurrentFitness,
   useGrades,
-  useSecondClassSummary,
 } from '../../lib/queries';
 import {
   getAutoSyncEnabled,
@@ -29,7 +27,6 @@ import {
   syncCreditAuditFromSchool,
   syncCurrentFitnessFromSchool,
   syncGradesFromSchool,
-  syncSecondClassFromSchool,
 } from '../../lib/scores-sync';
 import { toast } from '../../lib/toast-store';
 import { spring } from '../../motion/presets';
@@ -41,18 +38,12 @@ import { CurrentFitnessEditorSheet } from './CurrentFitnessEditorSheet';
 import { CurrentFitnessPanel } from './CurrentFitnessPanel';
 import { GpaPanel } from './GpaPanel';
 import { GradeEditorSheet, type GradeDraft } from './GradeEditorSheet';
-import {
-  SecondClassEditorSheet,
-  SecondClassImportSheet,
-  type SecondClassDraft,
-} from './SecondClassEditorSheet';
-import { SecondClassPanel } from './SecondClassPanel';
 
 const GradeImportSheet = lazy(() =>
   import('./GradeImportSheet').then((m) => ({ default: m.GradeImportSheet })),
 );
 
-export type ScoresSubTab = 'gpa' | 'credits' | 'secondClass' | 'fitness' | 'cet';
+export type ScoresSubTab = 'gpa' | 'credits' | 'fitness' | 'cet';
 const TAB_STORAGE_KEY = 'gduthelp-scores-tab';
 const EMPTY_GRADES: CourseGrade[] = [];
 const EMPTY_CET: CetRecord[] = [];
@@ -60,7 +51,7 @@ const EMPTY_CET: CetRecord[] = [];
 function readSavedSubTab(): ScoresSubTab {
   try {
     const saved = localStorage.getItem(TAB_STORAGE_KEY);
-    if (saved === 'gpa' || saved === 'credits' || saved === 'secondClass' || saved === 'fitness' || saved === 'cet') {
+    if (saved === 'gpa' || saved === 'credits' || saved === 'fitness' || saved === 'cet') {
       return saved;
     }
   } catch {
@@ -78,7 +69,7 @@ interface ScoresContentProps {
 
 /**
  * 成绩与学业进度统一内容区（位于「学业 → 成绩」下）：
- * 简洁全宽 5 段切换（绩点 · 学分 · 二课 · 体测 · 四六级），操作收拢至各自卡片内部，消除重复工具栏。
+ * 简洁全宽 4 段切换（绩点 · 学分 · 体测 · 四六级），操作收拢至各自卡片内部，消除重复工具栏。
  */
 export function ScoresContent({ requestedSub = null, onSubChange }: ScoresContentProps) {
   const qc = useQueryClient();
@@ -87,10 +78,8 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
   const [autoSync, setAutoSync] = useState<boolean>(() => getAutoSyncEnabled());
 
   const academicYear = defaultAcademicYear();
-  const semesterCode = defaultSemesterCode();
   const gradesQuery = useGrades();
   const creditPlanQuery = useCreditPlan();
-  const secondClassQuery = useSecondClassSummary(academicYear, semesterCode);
   const fitnessQuery = useCurrentFitness(academicYear);
   const cetQuery = useCetRecords();
 
@@ -102,8 +91,6 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
   const [gradeSyncing, setGradeSyncing] = useState(false);
   const [gradeHint, setGradeHint] = useState<string | null>(null);
   const [creditSyncing, setCreditSyncing] = useState(false);
-  const [scSyncing, setScSyncing] = useState(false);
-  const [scHint, setScHint] = useState<string | null>(null);
   const [fitnessSyncing, setFitnessSyncing] = useState(false);
   const [fitnessHint, setFitnessHint] = useState<string | null>(null);
   const [cetSyncing, setCetSyncing] = useState(false);
@@ -113,8 +100,6 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
   const [gradeImportOpen, setGradeImportOpen] = useState(false);
   const [gradeImportLoaded, setGradeImportLoaded] = useState(false);
   const [creditPlanOpen, setCreditPlanOpen] = useState(false);
-  const [scDraft, setScDraft] = useState<SecondClassDraft | null>(null);
-  const [scImportOpen, setScImportOpen] = useState(false);
   const [fitnessEditOpen, setFitnessEditOpen] = useState(false);
   const [cetDraft, setCetDraft] = useState<CetDraft>(null);
 
@@ -175,22 +160,6 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
       toast.info(outcome.message);
     }
   }, [qc, creditPlan]);
-
-  const runSecondClassSync = useCallback(async () => {
-    setScSyncing(true);
-    setScHint(null);
-    const outcome = await syncSecondClassFromSchool({ interactive: true, queryClient: qc });
-    setScSyncing(false);
-    if (outcome.status === 'synced') {
-      toast.success(outcome.message);
-    } else if (outcome.status === 'empty' || outcome.status === 'login-required') {
-      setScHint(outcome.message);
-      toast.info(outcome.message);
-    } else if (outcome.status === 'error') {
-      setScHint(outcome.message);
-      toast.error(outcome.message);
-    }
-  }, [qc]);
 
   const runFitnessSync = useCallback(
     async (interactive: boolean) => {
@@ -288,13 +257,12 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
 
   return (
     <div className="space-y-3.5">
-      {/* 全宽整齐 5 段子切换：绩点 · 学分 · 二课 · 体测 · 四六级（零换行挤压、零重复外层按钮） */}
-      <div className="glass-thin grid grid-cols-5 rounded-full p-1" role="tablist" aria-label="成绩与学业进度视图">
+      {/* 全宽整齐 4 段子切换：绩点 · 学分 · 体测 · 四六级（零换行挤压、零重复外层按钮） */}
+      <div className="glass-thin grid grid-cols-4 rounded-full p-1" role="tablist" aria-label="成绩与学业进度视图">
         {(
           [
             { id: 'gpa', label: '绩点' },
             { id: 'credits', label: '学分' },
-            { id: 'secondClass', label: '二课' },
             { id: 'fitness', label: '体测' },
             { id: 'cet', label: '四六级' },
           ] as const
@@ -364,17 +332,6 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
           onImportGrades={openGradeImport}
           onEditPlan={() => setCreditPlanOpen(true)}
         />
-      ) : tab === 'secondClass' ? (
-        <SecondClassPanel
-          summary={secondClassQuery.data}
-          isLoading={secondClassQuery.isPending}
-          syncing={scSyncing}
-          syncHint={scHint}
-          onSync={() => void runSecondClassSync()}
-          onAdd={(draft) => setScDraft(draft ?? {})}
-          onOpenImport={() => setScImportOpen(true)}
-          onEdit={(record) => setScDraft({ record })}
-        />
       ) : tab === 'fitness' ? (
         <CurrentFitnessPanel
           academicYear={academicYear}
@@ -409,18 +366,6 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
         </Suspense>
       )}
       <CreditPlanEditorSheet open={creditPlanOpen} plan={creditPlan} onClose={() => setCreditPlanOpen(false)} />
-      <SecondClassEditorSheet
-        draft={scDraft}
-        defaultSemesterCode={semesterCode}
-        onClose={() => setScDraft(null)}
-      />
-      <SecondClassImportSheet
-        open={scImportOpen}
-        semesterTarget={secondClassQuery.data?.semesterTargetHours ?? 12}
-        yearTarget={secondClassQuery.data?.yearTargetHours ?? 24}
-        defaultSemesterCode={semesterCode}
-        onClose={() => setScImportOpen(false)}
-      />
       <CurrentFitnessEditorSheet
         open={fitnessEditOpen}
         academicYear={academicYear}

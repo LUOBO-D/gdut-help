@@ -21,7 +21,7 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data?.json() as PushPayload;
   } catch {
-    data = { title: 'GDUT Help', body: event.data?.text() ?? '' };
+    data = { title: 'YouHelp', body: event.data?.text() ?? '' };
   }
   event.waitUntil(
     self.registration.showNotification(data.title, {

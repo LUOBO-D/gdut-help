@@ -40,13 +40,13 @@ describe('CET parser and summary', () => {
       rows: [
         { ksmc: '全国大学英语四级', zcj: '512', ksrq: '2025-12-13', tlcj: '175', ydcj: '188', xzcj: '149', zkzh: '440011252100001' },
         { ksmc: '全国计算机等级考试二级', zcj: '90', ksrq: '2025-09-20' },
-        { ksmc: '英语六级(CET-6)', cj: '468', xnxqmc: '2026年6月' },
+        { kjlbmc: '英语六级(CET-6)', bscj: '468', xnxqdm: '202502', kscj: 'B+' },
       ],
     });
     const rows = parseJwCetScores(raw);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ level: 'cet4', examSession: '2025年12月', totalScore: 512, listening: 175 });
-    expect(rows[1]).toMatchObject({ level: 'cet6', examSession: '2026年6月', totalScore: 468 });
+    expect(rows[1]).toMatchObject({ level: 'cet6', examSession: '2026年6月', totalScore: 468, oralGrade: 'B+' });
   });
 
   it('summarizes best CET-4 and CET-6 scores', () => {

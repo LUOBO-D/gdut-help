@@ -1,3 +1,5 @@
+export type AppUpdateChannel = 'stable' | 'canary';
+
 export interface AppBundleManifest {
   /** 前端热更新资源包版本（语义化版本，例如 0.3.2） */
   version: string;
@@ -21,6 +23,8 @@ export interface AppBundleManifest {
 
 export interface AppUpdateCheckResponse {
   latest: AppBundleManifest | null;
+  /** 命中的发布通道（管理员验证后可命中 canary 灰度通道） */
+  channel?: AppUpdateChannel;
   /** 相对 API 根路径的下载地址（如 /api/v1/app/bundles/bundle-0.3.2.zip） */
   downloadPath: string | null;
   /** 服务端推导的完整下载地址；客户端优先用当前生效的 API Origin + downloadPath */

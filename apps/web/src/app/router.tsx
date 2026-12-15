@@ -12,6 +12,7 @@ export const router = createBrowserRouter([
     // 首次打开的是按需加载的页面时，加载完成前先不渲染内容（只有页面底色，通常不到 100 毫秒）
     HydrateFallback: () => null,
     children: [
+      { path: '/official', lazy: () => import('../features/official/OfficialPage').then((m) => ({ Component: m.OfficialPage })) },
       { path: '/login', lazy: () => import('../features/auth/LoginPage').then((m) => ({ Component: m.LoginPage })) },
       {
         Component: MapShell,

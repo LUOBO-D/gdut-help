@@ -192,7 +192,7 @@ export function LoginPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={spring.snappy}
         >
-          <h1 className="text-4xl font-bold tracking-tight">GDUT Help</h1>
+          <h1 className="text-4xl font-bold tracking-tight">YouHelp</h1>
           <p className="mt-2 text-fg-muted">广工校园生活助手</p>
         </motion.div>
 
@@ -539,7 +539,18 @@ export function LoginPage() {
           </Link>
         </div>
 
-        {isNative && <NativeServerSettings />}
+        {isNative ? (
+          <NativeServerSettings />
+        ) : (
+          <div className="mt-4 text-center">
+            <Link
+              to="/official"
+              className="text-xs text-fg-muted underline-offset-4 transition-colors hover:text-fg hover:underline"
+            >
+              返回 YouHelp 官网 · 下载 Android 客户端
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

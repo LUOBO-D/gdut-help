@@ -53,24 +53,26 @@ export interface FitnessImportDiff {
 }
 
 const FIELD_ALIASES = {
-  academicYear: ['academicYear', 'academic_year', 'xn', 'xnmc', 'year', 'testYear', '学年', '测试学年', '年度'],
+  academicYear: ['academicYear', 'academic_year', 'xn', 'xnmc', 'xnxqdm', 'xnxqmc', 'year', 'testYear', 'csxn', '学年', '测试学年', '学年学期', '年度'],
   gradeYear: ['gradeYear', 'grade_year', 'grade', 'nj', 'njmc', '年级', '测试年级'],
   gender: ['gender', 'sex', 'xb', 'xbmc', '性别'],
-  heightCm: ['heightCm', 'height_cm', 'height', 'sg', '身高'],
-  weightKg: ['weightKg', 'weight_kg', 'weight', 'tz', '体重'],
-  lungCapacityMl: ['lungCapacityMl', 'lung_capacity_ml', 'lungCapacity', 'fhl', '肺活量'],
-  sprint50mSec: ['sprint50mSec', 'sprint_50m_sec', 'sprint50m', 'wsm', 'run50', '50米跑', '50米', '五十米跑', '五十米'],
-  sitAndReachCm: ['sitAndReachCm', 'sit_and_reach_cm', 'sitAndReach', 'zwtqq', '坐位体前屈', '体前屈'],
-  standingLongJumpCm: ['standingLongJumpCm', 'standing_long_jump_cm', 'standingLongJump', 'ldty', '立定跳远', '跳远'],
+  heightCm: ['heightCm', 'height_cm', 'height', 'sg', 'sgcj', '身高'],
+  weightKg: ['weightKg', 'weight_kg', 'weight', 'tz', 'tzcj', '体重'],
+  lungCapacityMl: ['lungCapacityMl', 'lung_capacity_ml', 'lungCapacity', 'fhl', 'fhlcj', '肺活量'],
+  sprint50mSec: ['sprint50mSec', 'sprint_50m_sec', 'sprint50m', 'wsm', 'wsmcj', 'run50', '50米跑', '50米', '五十米跑', '五十米'],
+  sitAndReachCm: ['sitAndReachCm', 'sit_and_reach_cm', 'sitAndReach', 'zwtqq', 'zwtqqcj', '坐位体前屈', '体前屈'],
+  standingLongJumpCm: ['standingLongJumpCm', 'standing_long_jump_cm', 'standingLongJump', 'ldty', 'ldtycj', '立定跳远', '跳远'],
   strengthCount: [
     'strengthCount',
     'strength_count',
     'pullUp',
     'pullUps',
     'ytxs',
+    'ytxscj',
     'sitUp',
     'sitUps',
     'ywqz',
+    'ywqzcj',
     '引体向上',
     '一分钟仰卧起坐',
     '1分钟仰卧起坐',
@@ -83,7 +85,9 @@ const FIELD_ALIASES = {
     'run1000',
     'run800',
     'yqm',
+    'yqmcj',
     'bbm',
+    'bbmcj',
     '1000米跑',
     '1000米',
     '一千米',
@@ -93,10 +97,10 @@ const FIELD_ALIASES = {
     '长跑',
     '1000米/800米',
   ],
-  exempt: ['exempt', 'isExempt', 'mc', '免测', '是否免测', '免予执行'],
-  officialTotal: ['officialTotal', 'official_total', 'totalScore', 'total', 'zf', '总分', '学年总分', '总成绩', '标准分'],
-  testedAt: ['testedAt', 'tested_at', 'testDate', 'csrq', '测试日期', '体测日期'],
-  note: ['note', 'remark', 'bz', '备注'],
+  exempt: ['exempt', 'isExempt', 'mc', 'sfmc', '免测', '是否免测', '免予执行'],
+  officialTotal: ['officialTotal', 'official_total', 'totalScore', 'total', 'zf', 'tczf', 'zcj', 'cj', '总分', '学年总分', '总成绩', '标准分', '体测总分'],
+  testedAt: ['testedAt', 'tested_at', 'testDate', 'csrq', 'tcsj', '测试日期', '体测日期'],
+  note: ['note', 'remark', 'bz', 'dj', 'tcdj', '评定等级', '等级', '备注'],
 } as const;
 
 type Field = keyof typeof FIELD_ALIASES;
@@ -150,6 +154,12 @@ function normalizeAcademicYear(raw: string | null | undefined): string | null {
     const endRaw = range[2]!;
     const end = endRaw.length === 2 ? Math.floor(start / 100) * 100 + Number(endRaw) : Number(endRaw);
     if (start >= 2015 && start <= 2040 && end === start + 1) return `${start}-${end}`;
+  }
+  // 兼容广工教务学期码（如 202601 / 202602 → 2026-2027）
+  const sem = /\b(20\d{2})0[123]\b/.exec(raw);
+  if (sem) {
+    const start = Number(sem[1]);
+    if (start >= 2015 && start <= 2040) return `${start}-${start + 1}`;
   }
   const single = /\b(20\d{2})\b/.exec(raw);
   if (single) {

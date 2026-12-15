@@ -68,6 +68,28 @@ describe('credit progress & audit parser', () => {
     expect(modules).toHaveLength(2);
     expect(modules[0]).toEqual({ name: '通识教育必修课', required: 42, earned: 38.5, missing: 3.5 });
   });
+
+  it('aggregates GDUT xsjxjhxx!getKcDataList.action planned courses into module credit targets', () => {
+    const raw = JSON.stringify([
+      { kcdm: 'M001', kcmc: '高等数学A(1)', xf: '5.5', kcxzmc: '通识必修课', sfjg: '1' },
+      { kcdm: 'M002', kcmc: '线性代数', xf: '2.5', kcxzmc: '通识必修课', sfjg: '0' },
+      { kcdm: 'CS01', kcmc: '数据结构', xf: '4', kcxzmc: '专业必修课', cj: '88' },
+    ]);
+    const modules = parseCreditAudit(raw);
+    expect(modules).toHaveLength(2);
+    expect(modules.find((m) => m.name === '通识必修课')).toEqual({
+      name: '通识必修课',
+      required: 8,
+      earned: 5.5,
+      missing: 2.5,
+    });
+    expect(modules.find((m) => m.name === '专业必修课')).toEqual({
+      name: '专业必修课',
+      required: 4,
+      earned: 4,
+      missing: 0,
+    });
+  });
 });
 
 describe('second-class hours summary & import parser', () => {

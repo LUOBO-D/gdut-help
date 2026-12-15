@@ -10,6 +10,8 @@ import {
 import { useAuth } from './auth-store';
 import { getRefreshToken, setRefreshToken } from './native-token';
 import { getApiBase, isNative, NATIVE_APP_VERSION } from './platform';
+import { clearTimetableSnapshot } from './timetable-snapshot';
+import { clearNativeWidget } from './widget-bridge';
 
 export const NETWORK_ERROR = 'NETWORK_ERROR';
 /** access token 剩余不足这么久时，先刷新再发请求 */
@@ -140,12 +142,17 @@ async function doRefresh(): Promise<boolean> {
   }
   await setRefreshToken(null);
   useAuth.getState().clear();
+  clearTimetableSnapshot();
+  void clearNativeWidget();
+  void import('./query-client').then((m) => m.clearQueryCache()).catch(() => undefined);
   return false;
 }
 
 async function clearLocalSession(): Promise<void> {
   await setRefreshToken(null);
   useAuth.getState().clear();
+  clearTimetableSnapshot();
+  void clearNativeWidget();
   if (isNative) {
     await import('./local-reminders').then((m) => m.clearLocalReminders()).catch(() => undefined);
     await import('./gdut-auth').then((m) => m.disconnectGdutAuth()).catch(() => undefined);

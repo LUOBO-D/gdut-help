@@ -1,8 +1,11 @@
 import { Controller, Get, Inject, Optional, Param, Req, Res } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
-import type { AppBundleManifest, AppUpdateCheckResponse } from '@gduthelp/shared';
+import type { AppUpdateCheckResponse } from '@gduthelp/shared';
 import type { Request, Response } from 'express';
 import { Public } from '../auth/auth.decorators.js';
+import type { AccessTokenPayload } from '../auth/auth.service.js';
+import { UserGuardCacheService } from '../auth/user-guard-cache.service.js';
 import { ENV, type Env } from '../config/env.js';
 import { ActiveDefenseService } from '../security/active-defense.service.js';
 import { AppUpdateService } from './app-update.service.js';
@@ -16,11 +19,13 @@ export class AppUpdateController {
     private readonly updates: AppUpdateService,
     @Inject(ENV) private readonly env: Env,
     @Optional() private readonly defense?: ActiveDefenseService,
+    @Optional() private readonly jwt?: JwtService,
+    @Optional() private readonly guardCache?: UserGuardCacheService,
   ) {}
 
   @Get('update')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  check(@Req() req: Request): AppUpdateCheckResponse {
+  async check(@Req() req: Request): Promise<AppUpdateCheckResponse> {
     const origin = this.resolvePublicOrigin(req);
     const hasApk = this.updates.hasLatestApk();
     const defaultApkPath = hasApk ? '/api/v1/app/apk/latest' : null;
@@ -28,10 +33,12 @@ export class AppUpdateController {
     const apkSha256 = hasApk ? this.updates.getLatestApkSha256() : null;
     const minSupportedNativeVersion = this.defense?.getMinNativeVersion() ?? this.env.MIN_NATIVE_VERSION;
 
-    const latest: AppBundleManifest | null = this.updates.getLatest();
+    const isAdmin = await this.isVerifiedAdmin(req);
+    const { latest, channel } = this.updates.resolveLatestForChannel(isAdmin ? 'canary' : 'stable');
     if (!latest) {
       return {
         latest: null,
+        channel,
         downloadPath: null,
         downloadUrl: null,
         apkPath: defaultApkPath,
@@ -43,6 +50,7 @@ export class AppUpdateController {
     const downloadPath = `/api/v1/app/bundles/${encodeURIComponent(latest.file)}`;
     return {
       latest,
+      channel,
       downloadPath,
       downloadUrl: origin ? `${origin}${downloadPath}` : downloadPath,
       apkPath: latest.apkUrl ? null : defaultApkPath,
@@ -50,6 +58,27 @@ export class AppUpdateController {
       apkSha256,
       minSupportedNativeVersion,
     };
+  }
+
+  /** 严格从服务端签名的 Bearer JWT 校验管理员身份及未吊销状态，绝不采信客户端自报标记 */
+  private async isVerifiedAdmin(req: Request): Promise<boolean> {
+    if (!this.jwt) return false;
+    const [scheme, token] = req.headers.authorization?.split(' ') ?? [];
+    if (scheme !== 'Bearer' || !token) return false;
+    try {
+      const payload = await this.jwt.verifyAsync<AccessTokenPayload & { iat?: number }>(token, {
+        algorithms: ['HS256'],
+        issuer: 'gduthelp',
+      });
+      if (payload.role !== 'admin') return false;
+      if (this.guardCache) {
+        const iatMs = typeof payload.iat === 'number' ? payload.iat * 1000 : undefined;
+        await this.guardCache.assertAllowed(payload.sub, iatMs);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   @Get('bundles/:filename')

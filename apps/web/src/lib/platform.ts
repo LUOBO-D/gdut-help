@@ -9,7 +9,7 @@ export const isNative: boolean =
   Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
 
 /** 当前安卓原生外壳 versionCode（与 android/app/build.gradle 保持同步） */
-export const NATIVE_APP_VERSION = 7;
+export const NATIVE_APP_VERSION = 11;
 
 const API_ORIGIN_KEY = 'gduthelp-api-origin';
 

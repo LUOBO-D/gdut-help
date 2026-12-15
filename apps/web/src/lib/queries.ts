@@ -33,6 +33,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { useAuth } from './auth-store';
+import { readTimetableSnapshot, writeTimetableSnapshot } from './timetable-snapshot';
 
 export const keys = {
   weather: (campusId: string | null) => ['weather', campusId] as const,
@@ -95,9 +96,16 @@ export function useWeather() {
 }
 
 export function useTimetable() {
+  const userId = useAuth((s) => s.user?.id ?? null);
   return useQuery({
     queryKey: keys.timetable,
-    queryFn: () => api<TimetableData>('/timetable'),
+    queryFn: async () => {
+      const data = await api<TimetableData>('/timetable');
+      writeTimetableSnapshot(userId, data);
+      return data;
+    },
+    initialData: () => readTimetableSnapshot(userId)?.data,
+    initialDataUpdatedAt: () => readTimetableSnapshot(userId)?.updatedAt,
     enabled: useLoggedIn(),
     staleTime: 5 * 60_000,
   });
