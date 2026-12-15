@@ -27,7 +27,7 @@ export default defineConfig({
       // 开发服务器也启用，方便测试推送
       devOptions: { enabled: true, type: 'module', navigateFallback: 'index.html' },
       manifest: {
-        name: 'YouHelp · 广工校园生活助手',
+        name: 'YouHelp · 个人学习与生活助手',
         short_name: 'YouHelp',
         description: '天气、课表、待办提醒',
         lang: 'zh-CN',

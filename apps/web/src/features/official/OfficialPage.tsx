@@ -29,7 +29,7 @@ const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const PREVIEW_TABS: { id: PreviewTab; index: string; label: string }[] = [
   { id: 'schedule', index: '01', label: '今日课表' },
   { id: 'scores', index: '02', label: '学业成绩' },
-  { id: 'toolbox', index: '03', label: '校园百宝箱' },
+  { id: 'toolbox', index: '03', label: '实用百宝箱' },
 ];
 
 /** 极轻星点坐标（呼应 YouHelp 标志性星月夜空，克制不喧宾夺主） */
@@ -66,13 +66,13 @@ export function OfficialPage() {
   const updateQuery = useQuery({
     queryKey: ['official-app-release'],
     queryFn: () => api<AppUpdateCheckResponse>('/app/update', { auth: false }),
-    staleTime: 10 * 60_000,
+    staleTime: 60_000,
     retry: false,
   });
 
   useEffect(() => {
     const prev = document.title;
-    document.title = 'YouHelp — 广工校园生活助手官网';
+    document.title = 'YouHelp — 个人学习与生活助手';
     return () => {
       document.title = prev;
     };
@@ -161,7 +161,7 @@ export function OfficialPage() {
             <div className="flex items-baseline gap-2">
               <span className="text-[15px] font-semibold tracking-[-0.02em] text-white">YouHelp</span>
               <span className="hidden rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 font-num text-[10px] font-medium tracking-wide text-slate-400 sm:inline-block">
-                GDUT
+                v{version}
               </span>
             </div>
           </Link>
@@ -174,7 +174,7 @@ export function OfficialPage() {
               安全架构
             </a>
             <Link to="/map" state={{ fromLogin: true }} className="transition-colors hover:text-white">
-              3D 校园地图
+              3D 实景地图
             </Link>
           </nav>
 
@@ -212,7 +212,7 @@ export function OfficialPage() {
               <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.9)]" />
               <span className="font-num tabular-nums text-slate-100">v{version}</span>
               <span className="text-white/20">·</span>
-              <span>广东工业大学专属校园助手</span>
+              <span>轻盈克制的个人学习与生活助手</span>
             </motion.div>
 
             <motion.h1
@@ -221,7 +221,7 @@ export function OfficialPage() {
               transition={{ duration: 0.6, delay: 0.05, ease: EASE_OUT_EXPO }}
               className="mt-5 text-[34px] font-semibold leading-[1.12] tracking-[-0.035em] text-white sm:text-[50px] lg:text-[56px]"
             >
-              广工校园生活，
+              日常学习与生活，
               <span className="block bg-gradient-to-b from-white via-[#E6EEFF] to-[#8EA3CE] bg-clip-text text-transparent">
                 从此轻盈有序。
               </span>
@@ -233,11 +233,11 @@ export function OfficialPage() {
               transition={{ duration: 0.6, delay: 0.1, ease: EASE_OUT_EXPO }}
               className="mx-auto mt-4 max-w-xl text-[14.5px] leading-[1.75] text-slate-400 sm:text-[15.5px]"
             >
-              课表、绩点、体测四六级、3D 校园地图与
-              <span className="whitespace-nowrap">广工百宝箱</span>，一处直达。
+              课表、成绩、待办提醒、自定义桌面小组件与
+              <span className="whitespace-nowrap">实用百宝箱</span>，一处直达。
               <br className="hidden sm:inline" />
               零广告打扰，<span className="whitespace-nowrap">零教务密码托管</span>，
-              <span className="whitespace-nowrap">校园网</span>与移动网络同样流畅。
+              随时随地同样流畅。
             </motion.p>
 
             {/* 双核心主按钮：下载 Android 客户端 + 进入 Web 端 */}
@@ -282,9 +282,12 @@ export function OfficialPage() {
                 className="inline-flex items-center gap-1 text-slate-300 transition-colors hover:text-white"
               >
                 <MapIcon size={13} className="text-indigo-300" />
-                <span>免登录逛逛 3D 校园地图</span>
+                <span>免登录体验 3D 实景地图</span>
               </Link>
             </motion.div>
+            <p className="mt-2.5 text-[11px] text-slate-500">
+              注：教务直连与部分校园服务目前仅适配广东工业大学，通用课表与个人工具持续完善中。
+            </p>
           </div>
 
           {/* 精雕产品交互舞台（带顶部钛金高光脊线） */}
@@ -374,7 +377,7 @@ export function OfficialPage() {
         <section id="experience" className="mx-auto max-w-5xl px-5 py-18 sm:px-8 sm:py-22">
           <div className="max-w-xl">
             <p className="font-num text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-300/85">
-              Designed for GDUT
+              PERSONAL ASSISTANT
             </p>
             <h2 className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] text-white sm:text-[32px]">
               克制功能数量，
@@ -388,8 +391,8 @@ export function OfficialPage() {
               className="md:col-span-7"
               onMouseMove={handleCardPointer}
               eyebrow="DIRECT SYNC"
-              title="广工教务本机直连"
-              description="覆盖课表、考试安排、绩点、培养方案学分、体测与四六级记录。手机本地直连 jxfw.gdut.edu.cn，校园网与 5G 流量均可丝滑更新。"
+              title="教务与学业本机直连"
+              description="覆盖课表、考试安排、绩点、培养方案学分、体测与四六级记录，支持自定义多尺寸桌面小组件。手机本地直连教务，校园网与移动网络均可丝滑更新。"
             >
               <div className="mt-6 grid grid-cols-2 gap-2">
                 {[
@@ -414,8 +417,8 @@ export function OfficialPage() {
               className="md:col-span-5"
               onMouseMove={handleCardPointer}
               eyebrow="3D ATLAS"
-              title="大学城 3D 实景地图"
-              description="按实时昼夜与天气光影渲染广工大学城全区建筑，教学楼、工学馆、饭堂与校医院一键检索定位。"
+              title="3D 实景地图漫游"
+              description="按实时昼夜与天气光影渲染 3D 建筑与街景，教学楼、场馆、食堂与生活设施一键检索定位。"
             >
               <div className="mt-5 space-y-4">
                 <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-300">
@@ -447,8 +450,8 @@ export function OfficialPage() {
               className="md:col-span-5"
               onMouseMove={handleCardPointer}
               eyebrow="TOOLBOX"
-              title="实操级校园百宝箱"
-              description="告别只给官网公告栏的无效跳转。学生邮箱、校内正版软件、知网 CARSI 免 VPN、电精灵、校园卡与企微二课均配分步指引与一键直达。"
+              title="实操级效率百宝箱"
+              description="告别只给官网公告栏的无效跳转。学生邮箱、正版软件授权、文献免 VPN 检索与高频生活服务均配分步指引与一键直达。"
             >
               <div className="mt-6 flex flex-wrap items-center gap-2 font-num text-[11px]">
                 <span className="rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-emerald-300">
@@ -470,7 +473,7 @@ export function OfficialPage() {
               onMouseMove={handleCardPointer}
               eyebrow="PRIVACY BY ARCHITECTURE"
               title="零密码托管与硬件级凭证加密"
-              description="统一身份认证全程在手机本地直连 authserver.gdut.edu.cn，YouHelp 服务器从不接触、不存储你的教务密码。客户端采用 AndroidKeyStore 硬件加密并默认开启教务会话「用完即焚」。"
+              description="教务与统一身份认证全程在手机本地直连完成，YouHelp 服务器从不接触、不存储你的教务密码。客户端采用 AndroidKeyStore 硬件加密并默认开启会话「用完即焚」。"
             >
               <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-white/[0.09] bg-black/40 px-3.5 py-2.5 text-xs">
                 <div className="min-w-0 flex-1">
@@ -544,27 +547,32 @@ export function OfficialPage() {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.07]">
-        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 px-5 py-7 text-xs text-slate-400 sm:flex-row sm:px-8">
-          <div className="flex items-center gap-2.5">
-            <YouHelpMark className="size-5 opacity-95" />
-            <span className="font-medium text-slate-200">YouHelp</span>
-            <span className="text-white/15">·</span>
-            <span className="font-num">youhelp.top</span>
-            <span className="text-white/15">·</span>
-            <span className="font-num tabular-nums text-slate-500">v{version}</span>
-          </div>
+        <div className="mx-auto max-w-5xl px-5 py-7 text-xs text-slate-400 sm:px-8">
+          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+            <div className="flex items-center gap-2.5">
+              <YouHelpMark className="size-5 opacity-95" />
+              <span className="font-medium text-slate-200">YouHelp</span>
+              <span className="text-white/15">·</span>
+              <span className="font-num">youhelp.top</span>
+              <span className="text-white/15">·</span>
+              <span className="font-num tabular-nums text-slate-500">v{version}</span>
+            </div>
 
-          <div className="flex items-center gap-5">
-            <a href={apkHref} download className="transition-colors hover:text-white">
-              下载 APK
-            </a>
-            <Link to={webEntryTo} className="transition-colors hover:text-white">
-              Web 端
-            </Link>
-            <Link to="/map" state={{ fromLogin: true }} className="transition-colors hover:text-white">
-              3D 校园地图
-            </Link>
+            <div className="flex items-center gap-5">
+              <a href={apkHref} download className="transition-colors hover:text-white">
+                下载 APK
+              </a>
+              <Link to={webEntryTo} className="transition-colors hover:text-white">
+                Web 端
+              </Link>
+              <Link to="/map" state={{ fromLogin: true }} className="transition-colors hover:text-white">
+                3D 实景地图
+              </Link>
+            </div>
           </div>
+          <p className="mt-3 border-t border-white/[0.05] pt-3 text-center text-[11px] text-slate-500 sm:text-left">
+            说明：YouHelp 定位为轻量化个人助手，当前教务直连与校园专属模块仅适配广东工业大学。
+          </p>
         </div>
       </footer>
     </div>
@@ -637,7 +645,7 @@ function SchedulePreview() {
     >
       <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5 sm:col-span-5">
         <div>
-          <span className="font-num text-[11px] text-indigo-300">大学城校区 · 第 13 周</span>
+          <span className="font-num text-[11px] text-indigo-300">第 13 周 · 星期三</span>
           <div className="mt-3 flex items-baseline gap-2.5">
             <span className="font-num text-4xl font-semibold tracking-tight text-white tabular-nums">23°</span>
             <span className="text-sm text-slate-300">晴朗微风</span>
@@ -654,7 +662,7 @@ function SchedulePreview() {
         {[
           { time: '08:30–10:05', name: '数据结构与算法', room: '教3-305', status: '已完成', muted: true },
           { time: '13:50–15:25', name: '计算机组成原理', room: '教2-212', status: '即将开始', muted: false },
-          { time: '18:30–20:05', name: '岭南建筑灰塑技艺', room: '大教室-102', status: '公选课', muted: true },
+          { time: '18:30–20:05', name: '现代建筑设计导论', room: '综合楼-102', status: '公选课', muted: true },
         ].map((c) => (
           <div
             key={c.name}
@@ -751,30 +759,30 @@ function ToolboxPreview() {
       <div className="grid gap-2.5 sm:grid-cols-2">
         {[
           {
-            title: '知网（CNKI）免 VPN 下论文',
+            title: '文献（CNKI）免 VPN 检索',
             meta: 'CARSI 机构登录 · 4 步实操教程',
             action: 'fsso.cnki.net',
             tag: '公网直达',
             tagStyle: 'bg-emerald-400/12 text-emerald-300',
           },
           {
-            title: '广工校内正版软件平台',
-            meta: 'WPS Office · 中望 CAD · 内嵌授权',
-            action: 'ms.gdut.edu.cn/soft',
-            tag: '仅校园网',
+            title: '高校正版软件授权平台',
+            meta: 'Office · CAD · 正版激活指引',
+            action: '正版授权直达',
+            tag: '校内服务',
             tagStyle: 'bg-amber-400/14 text-amber-200',
           },
           {
-            title: '广工学生邮箱 & 开发者福利',
-            meta: '@mails.gdut.edu.cn · JetBrains · GitHub',
+            title: '学生邮箱 & 开发者权益',
+            meta: '教育邮箱 · JetBrains · GitHub',
             action: '3 步开通与验证',
             tag: '分步指南',
             tagStyle: 'bg-indigo-400/15 text-indigo-200',
           },
           {
-            title: '大学城宿舍电费与校园卡',
-            meta: '电精灵 · GDUTCARD · 一键复制搜索',
-            action: '复制公众号直查',
+            title: '高频生活与账单服务',
+            meta: '水电查询 · 一卡通 · 一键复制搜索',
+            action: '快捷入口直查',
             tag: '高频生活',
             tagStyle: 'bg-white/[0.08] text-slate-200',
           },
@@ -796,7 +804,7 @@ function ToolboxPreview() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-slate-400">
-        <span>已收录 22 项广工实操指南与直达入口 · 告别部门通告栏</span>
+        <span>已收录多项高频实操指南与直达入口 · 告别部门通告栏</span>
         <span className="font-num text-slate-300">全部实测核验</span>
       </div>
     </motion.div>
