@@ -8,7 +8,7 @@ import {
   type SelectionKind,
 } from '@gduthelp/shared';
 import { AppException } from '../common/app.exception.js';
-import type { CourseSelectionReminder as ReminderRow } from '../generated/prisma/client.js';
+import type { Prisma, CourseSelectionReminder as ReminderRow } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const toKind = (raw: string): SelectionKind =>
@@ -27,6 +27,28 @@ const toReminder = (row: ReminderRow): CourseSelectionReminder => ({
   createdAt: row.createdAt.toISOString(),
 });
 
+/** 每人最多保存的选课时间提醒条数 */
+const MAX_REMINDERS_PER_USER = 30;
+
+type Tx = Prisma.TransactionClient;
+
+/** 同一个人的新增 / 同步排队执行，额度校验和写入不会被并发请求穿透 */
+async function lockUser(tx: Tx, userId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`course-selection:${userId}`}))`;
+}
+
+const toCreateData = (userId: string, input: CourseSelectionInput) => ({
+  userId,
+  title: input.title,
+  kind: input.kind,
+  startAt: new Date(input.startAt),
+  endAt: input.endAt ? new Date(input.endAt) : null,
+  enabled: input.enabled,
+  leadMinutes: [...new Set(input.leadMinutes)].sort((a, b) => b - a),
+  note: input.note,
+  source: input.source,
+});
+
 @Injectable()
 export class CourseSelectionService {
   constructor(private readonly prisma: PrismaService) {}
@@ -40,24 +62,15 @@ export class CourseSelectionService {
   }
 
   async create(userId: string, input: CourseSelectionInput): Promise<CourseSelectionReminder> {
-    const count = await this.prisma.courseSelectionReminder.count({ where: { userId } });
-    if (count >= 30) {
-      throw new AppException(ErrorCode.VALIDATION_FAILED, '最多保存 30 条选课时间提醒');
-    }
-    const row = await this.prisma.courseSelectionReminder.create({
-      data: {
-        userId,
-        title: input.title,
-        kind: input.kind,
-        startAt: new Date(input.startAt),
-        endAt: input.endAt ? new Date(input.endAt) : null,
-        enabled: input.enabled,
-        leadMinutes: [...new Set(input.leadMinutes)].sort((a, b) => b - a),
-        note: input.note,
-        source: input.source,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      const count = await tx.courseSelectionReminder.count({ where: { userId } });
+      if (count >= MAX_REMINDERS_PER_USER) {
+        throw new AppException(ErrorCode.VALIDATION_FAILED, `最多保存 ${MAX_REMINDERS_PER_USER} 条选课时间提醒`);
+      }
+      const row = await tx.courseSelectionReminder.create({ data: toCreateData(userId, input) });
+      return toReminder(row);
     });
-    return toReminder(row);
   }
 
   async update(userId: string, id: string, input: CourseSelectionInput): Promise<CourseSelectionReminder> {
@@ -78,25 +91,37 @@ export class CourseSelectionService {
     return toReminder(row);
   }
 
+  /**
+   * 从教务同步选课时间：按「标题 + 开始时间」去重后整批写入。
+   * 超过额度时整批失败、一条都不写；同一批重试不会重复。
+   */
   async sync(userId: string, body: CourseSelectionSyncRequest): Promise<{ added: number; total: number }> {
-    const existing = await this.prisma.courseSelectionReminder.findMany({
-      where: { userId },
-      select: { title: true, startAt: true },
+    return this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      const existing = await tx.courseSelectionReminder.findMany({
+        where: { userId },
+        select: { title: true, startAt: true },
+      });
+      const keys = new Set(existing.map((e) => `${e.title}|${e.startAt.toISOString()}`));
+      const fresh: CourseSelectionInput[] = [];
+      for (const item of body.items) {
+        const key = `${item.title}|${new Date(item.startAt).toISOString()}`;
+        if (keys.has(key)) continue;
+        keys.add(key);
+        fresh.push({ ...item, source: 'jw' });
+      }
+      const total = existing.length + fresh.length;
+      if (fresh.length > 0 && total > MAX_REMINDERS_PER_USER) {
+        throw new AppException(
+          ErrorCode.VALIDATION_FAILED,
+          `最多保存 ${MAX_REMINDERS_PER_USER} 条选课时间提醒，本次还要新增 ${fresh.length} 条，请先删掉一些旧的`,
+        );
+      }
+      if (fresh.length > 0) {
+        await tx.courseSelectionReminder.createMany({ data: fresh.map((item) => toCreateData(userId, item)) });
+      }
+      return { added: fresh.length, total };
     });
-    const keys = new Set(existing.map((e) => `${e.title}|${e.startAt.toISOString()}`));
-    let added = 0;
-
-    for (const item of body.items) {
-      const startIso = new Date(item.startAt).toISOString();
-      const key = `${item.title}|${startIso}`;
-      if (keys.has(key)) continue;
-      keys.add(key);
-      await this.create(userId, { ...item, source: 'jw' });
-      added += 1;
-    }
-
-    const total = await this.prisma.courseSelectionReminder.count({ where: { userId } });
-    return { added, total };
   }
 
   async remove(userId: string, id: string): Promise<void> {

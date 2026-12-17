@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { CourseReviewService } from '../course-review/course-review.service.js';
 import {
   alignToMonday,
@@ -71,8 +71,30 @@ const toCourse = (c: CourseRow & { slots: CourseSlot[] }): Course => ({
 const slotRows = (data: CourseData) =>
   data.slots.map((s) => ({ weekday: s.weekday, periodStart: s.periodStart, periodEnd: s.periodEnd, weeks: s.weeks, location: s.location ?? null }));
 
+type Tx = Prisma.TransactionClient;
+
+/** 所有改动「当前学期」的写入共用这把事务级锁，保证全校任何时刻至多一个当前学期 */
+const SEMESTER_LOCK_KEY = 7_202_612;
+
+/**
+ * 在调用方的事务里设置当前学期：同名学期存在则更新，否则新建；其他学期取消 current。
+ * 先拿学期锁，并发的初始化、校准和管理员设置会排队执行，不会出现两个当前学期。
+ */
+async function applyCurrentSemester(tx: Tx, input: SemesterInput): Promise<Semester> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SEMESTER_LOCK_KEY})`;
+  const startDate = new Date(`${input.startDate}T00:00:00Z`);
+  await tx.semester.updateMany({ where: { isCurrent: true }, data: { isCurrent: false } });
+  const existing = await tx.semester.findFirst({ where: { name: input.name } });
+  const row = existing
+    ? await tx.semester.update({ where: { id: existing.id }, data: { startDate, totalWeeks: input.totalWeeks, isCurrent: true } })
+    : await tx.semester.create({ data: { name: input.name, startDate, totalWeeks: input.totalWeeks, isCurrent: true } });
+  return toSemester(row);
+}
+
 @Injectable()
 export class TimetableService {
+  private readonly logger = new Logger(TimetableService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly courseReviews?: CourseReviewService,
@@ -97,15 +119,7 @@ export class TimetableService {
 
   /** 设置当前学期：同名学期存在则更新，否则新建；其他学期取消 current */
   async setCurrentSemester(input: SemesterInput): Promise<Semester> {
-    const startDate = new Date(`${input.startDate}T00:00:00Z`);
-    return this.prisma.$transaction(async (tx) => {
-      await tx.semester.updateMany({ where: { isCurrent: true }, data: { isCurrent: false } });
-      const existing = await tx.semester.findFirst({ where: { name: input.name } });
-      const row = existing
-        ? await tx.semester.update({ where: { id: existing.id }, data: { startDate, totalWeeks: input.totalWeeks, isCurrent: true } })
-        : await tx.semester.create({ data: { name: input.name, startDate, totalWeeks: input.totalWeeks, isCurrent: true } });
-      return toSemester(row);
-    });
+    return this.prisma.$transaction((tx) => applyCurrentSemester(tx, input));
   }
 
   async data(userId: string): Promise<TimetableData> {
@@ -160,25 +174,30 @@ export class TimetableService {
    * 手动添加的课不会被改动。颜色只在新建时分配，之后保留用户改过的颜色。
    */
   async importCourses(userId: string, data: ImportData): Promise<TimetableImportResult> {
-    let semester = await this.ensureCurrentSemester();
-    // 首次从教务系统导入时，若本学期尚未有任何课程且教务返回了真实开学周一日期，自动校准全校当前学期，无需等管理员手工设置
-    if (data.weekOneMonday && data.weekOneMonday !== semester.startDate) {
-      const totalCoursesInSemester = await this.prisma.course.count({ where: { semesterId: semester.id } });
-      if (totalCoursesInSemester === 0) {
-        const maxWeek = Math.max(semester.totalWeeks, ...data.courses.flatMap((c) => c.slots.flatMap((s) => s.weeks)));
-        semester = await this.setCurrentSemester({
-          name: data.semesterName || semester.name,
-          startDate: data.weekOneMonday,
-          totalWeeks: Math.min(30, maxWeek),
-        });
-      }
-    }
+    // 先校验整批输入，任何写入之前就把不合法的请求挡掉
     const keys = new Set<string>();
     for (const c of data.courses) {
       if (keys.has(c.importKey)) throw new AppException(ErrorCode.VALIDATION_FAILED, `课程重复：${c.name}`);
       keys.add(c.importKey);
     }
+    const current = await this.ensureCurrentSemester();
     const result = await this.prisma.$transaction(async (tx) => {
+      // 同一个人的导入排队执行，避免两次并发导入写出重复课程
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`timetable-import:${userId}`}))`;
+      let semester = current;
+      // 首次从教务系统导入时，若本学期尚未有任何课程且教务返回了真实开学周一日期，自动校准全校当前学期。
+      // 校准和写课程在同一个事务里：后面任何一步失败，学期也一起回滚，不会只改了全校学期却没导入课程。
+      if (data.weekOneMonday && data.weekOneMonday !== semester.startDate) {
+        const totalCoursesInSemester = await tx.course.count({ where: { semesterId: semester.id } });
+        if (totalCoursesInSemester === 0) {
+          const maxWeek = Math.max(semester.totalWeeks, ...data.courses.flatMap((c) => c.slots.flatMap((s) => s.weeks)));
+          semester = await applyCurrentSemester(tx, {
+            name: data.semesterName || semester.name,
+            startDate: data.weekOneMonday,
+            totalWeeks: Math.min(30, maxWeek),
+          });
+        }
+      }
       const rows = await tx.course.findMany({ where: { userId, semesterId: semester.id }, include: { slots: true } });
       const existing = rows.map(toCourse);
       const diff = diffImport(existing, data.courses);
@@ -222,19 +241,24 @@ export class TimetableService {
       return { added: diff.added.length, changed: diff.changed.length, removed: removed.length, unchanged: diff.unchanged };
     });
 
-    // 脱敏扩充全校公选/体育课目录（仅提取课程名与教师名，不含任何个人隐私）
-    if (this.courseReviews && data.courses.length > 0) {
-      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { campusId: true } });
-      void this.courseReviews.absorbElectivesFromStudentSync(
-        data.courses.map((c) => ({
-          courseName: c.name,
-          teacherName: c.teacher,
-          campusId: user?.campusId ?? null,
-        })),
-      );
-    }
+    // 课程已经提交；扩充全校公选/体育课目录属于附加工作，放到后台做，失败只记日志，不影响本次导入的结果
+    this.absorbElectivesInBackground(userId, data.courses);
 
     return result;
+  }
+
+  /** 脱敏扩充全校公选/体育课目录（仅提取课程名与教师名，不含任何个人隐私） */
+  private absorbElectivesInBackground(userId: string, courses: ImportData['courses']): void {
+    const reviews = this.courseReviews;
+    if (!reviews || courses.length === 0) return;
+    void (async () => {
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { campusId: true } });
+      await reviews.absorbElectivesFromStudentSync(
+        courses.map((c) => ({ courseName: c.name, teacherName: c.teacher, campusId: user?.campusId ?? null })),
+      );
+    })().catch((err: unknown) => {
+      this.logger.warn(`导入后扩充公选课目录失败：${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 
   async remove(userId: string, id: string): Promise<void> {

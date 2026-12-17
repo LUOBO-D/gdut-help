@@ -3,10 +3,12 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import type { AuthUser } from '../src/auth/auth.decorators.js';
+import { CourseSelectionService } from '../src/course-selection/course-selection.service.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { MerchantService } from '../src/merchant/merchant.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ReviewService } from '../src/review/review.service.js';
+import { TimetableService } from '../src/timetable/timetable.service.js';
 import { UsersService } from '../src/users/users.service.js';
 
 /**
@@ -31,6 +33,8 @@ describe('Review fixes (real DB)', () => {
   let users: UsersService;
   let reviews: ReviewService;
   let merchants: MerchantService;
+  let timetable: TimetableService;
+  let selection: CourseSelectionService;
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
@@ -44,6 +48,8 @@ describe('Review fixes (real DB)', () => {
     users = app.get(UsersService);
     reviews = app.get(ReviewService);
     merchants = app.get(MerchantService);
+    timetable = app.get(TimetableService);
+    selection = app.get(CourseSelectionService);
   });
 
   afterAll(async () => {
@@ -125,6 +131,96 @@ describe('Review fixes (real DB)', () => {
       const lonely = await makeMerchant(a.id, `A 的空店 ${RUN_ID}`);
       await merchants.remove(a.auth, lonely.id);
       expect(await prisma.merchant.count({ where: { id: lonely.id } })).toBe(0);
+    });
+  });
+
+  describe('02 个人导入与全校学期、选课同步', () => {
+    const SEM_NAME = `E2E-02-${RUN_ID}`;
+    let previousCurrent: string[] = [];
+
+    beforeAll(async () => {
+      previousCurrent = (await prisma.semester.findMany({ where: { isCurrent: true }, select: { id: true } })).map((s) => s.id);
+    });
+
+    afterAll(async () => {
+      await prisma.semester.deleteMany({ where: { name: { startsWith: SEM_NAME } } });
+      if (previousCurrent.length) {
+        await prisma.semester.updateMany({ where: { id: { in: previousCurrent } }, data: { isCurrent: true } });
+      }
+    });
+
+    const course = (importKey: string, name = '高等数学') => ({
+      importKey,
+      name,
+      teacher: '张老师',
+      location: '教1-101',
+      slots: [{ weekday: 1, periodStart: 1, periodEnd: 2, weeks: [1, 2, 3], location: null }],
+    });
+
+    it('a failed personal import leaves the school semester unchanged', async () => {
+      const u = await makeUser('u02');
+      const before = await timetable.setCurrentSemester({ name: SEM_NAME, startDate: '2026-09-07', totalWeeks: 20 });
+
+      await expect(
+        timetable.importCourses(u.id, {
+          courses: [course('k1'), course('k1')],
+          removeMissing: false,
+          weekOneMonday: '2026-09-14',
+          semesterName: SEM_NAME,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      const after = await timetable.currentSemester();
+      expect(after?.id).toBe(before.id);
+      expect(after?.startDate).toBe('2026-09-07');
+      expect(await prisma.course.count({ where: { semesterId: before.id } })).toBe(0);
+
+      // 合法的首次导入仍按教务开学日校准（保持原有体验）
+      const ok = await timetable.importCourses(u.id, {
+        courses: [course('k1')],
+        removeMissing: false,
+        weekOneMonday: '2026-09-14',
+        semesterName: SEM_NAME,
+      });
+      expect(ok.added).toBe(1);
+      expect((await timetable.currentSemester())?.startDate).toBe('2026-09-14');
+    });
+
+    it('keeps exactly one current semester under concurrent changes', async () => {
+      for (let round = 0; round < 5; round++) {
+        await Promise.all(
+          Array.from({ length: 8 }, (_, i) =>
+            timetable.setCurrentSemester({ name: `${SEM_NAME}-c${round}-${i}`, startDate: '2026-09-07', totalWeeks: 20 }),
+          ),
+        );
+        expect(await prisma.semester.count({ where: { isCurrent: true } })).toBe(1);
+      }
+    });
+
+    it('course selection sync is all-or-nothing at the 30 limit and does not duplicate on retry', async () => {
+      const u = await makeUser('u02b');
+      await prisma.courseSelectionReminder.createMany({
+        data: Array.from({ length: 29 }, (_, i) => ({
+          userId: u.id,
+          title: `轮次${i}`,
+          startAt: new Date(Date.UTC(2027, 0, 1, 0, i)),
+        })),
+      });
+      const item = (title: string, minute: number) => ({
+        title,
+        kind: 'elective' as const,
+        startAt: new Date(Date.UTC(2027, 1, 1, 0, minute)).toISOString(),
+        endAt: null,
+        enabled: true,
+        leadMinutes: [30],
+        note: null,
+        source: 'jw' as const,
+      });
+
+      await expect(selection.sync(u.id, { items: [item('新1', 1), item('新2', 2)] })).rejects.toMatchObject({ status: 400 });
+      expect(await prisma.courseSelectionReminder.count({ where: { userId: u.id } })).toBe(29);
+
+      expect(await selection.sync(u.id, { items: [item('新1', 1)] })).toEqual({ added: 1, total: 30 });
+      expect(await selection.sync(u.id, { items: [item('新1', 1)] })).toEqual({ added: 0, total: 30 });
     });
   });
 });
