@@ -13,14 +13,14 @@ export interface NavItem {
  * 底部标签栏（手机）/ 侧边栏（电脑）五大简洁核心支柱：
  * - 今天：每日总览（天气、提醒、今日课程、待办、餐食推荐、心情）
  * - 学业：课表 · 考试 · 成绩（绩点与体测）· 校历
- * - 校园：3D 校园地图导航 · 空教室自习 · 广工百宝箱
+ * - 校园：3D 校园地图导航 · 空教室自习 · 广工百宝箱 · 课间小游戏
  * - 吃什么：每日随机餐食推荐 · 口碑榜 · 共享商家库
  * - 待办：快捷录入 · 截止提醒 · 历史归档
  */
 export const TABS: NavItem[] = [
   { to: '/', label: '今天', icon: SunIcon },
   { to: '/study', label: '学业', icon: BookOpenIcon, aliases: ['/timetable', '/scores', '/fitness'] },
-  { to: '/campus', label: '校园', icon: CompassIcon, aliases: ['/map'] },
+  { to: '/campus', label: '校园', icon: CompassIcon, aliases: ['/map', '/games'] },
   { to: '/food', label: '吃什么', icon: BowlIcon, aliases: ['/ranking'] },
   { to: '/todo', label: '待办', icon: CheckIcon },
 ];

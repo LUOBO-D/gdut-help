@@ -6,22 +6,23 @@ import { GlassCard } from '../../components/GlassCard';
 import { MapIcon, NavigationIcon, SearchIcon } from '../../components/icons';
 import { PageHeader } from '../../components/PageHeader';
 import { spring } from '../../motion/presets';
+import { GamesPanel } from '../games/GamesPanel';
 import { CampusToolboxPanel } from './CampusToolboxPanel';
 import { EmptyClassroomPanel } from './EmptyClassroomPanel';
 
-type CampusTab = 'rooms' | 'toolbox';
+type CampusTab = 'rooms' | 'toolbox' | 'games';
 
 const QUICK_MAP_CHIPS = ['图书馆', '一饭', '二饭', '教3', '大教室', '校医院'] as const;
 
 function parseCampusTab(raw: string | null): CampusTab | null {
-  if (raw === 'rooms' || raw === 'toolbox') return raw;
+  if (raw === 'rooms' || raw === 'toolbox' || raw === 'games') return raw;
   return null;
 }
 
 /**
  * 统一「校园」空间与生活服务中心：
  * - 顶部 3D 校园地图直达横幅（搜建筑/一键进 3D 导航/常用地标秒达）；
- * - 下方简洁两段切换：「空教室自习」与「广工百宝箱」。
+ * - 下方简洁三段切换：「空教室自习」「广工百宝箱」与「课间小游戏」。
  */
 export function CampusPage() {
   const navigate = useNavigate();
@@ -52,7 +53,7 @@ export function CampusPage() {
 
   return (
     <>
-      <PageHeader title="校园" subtitle="3D 地图导航 · 空教室自习 · 广工实用百宝箱" />
+      <PageHeader title="校园" subtitle="3D 地图导航 · 空教室自习 · 广工百宝箱 · 课间小游戏" />
 
       {/* 顶部 3D 校园地图快速直达卡 */}
       <GlassCard className="mb-4 space-y-3.5 p-4 sm:p-5">
@@ -109,12 +110,13 @@ export function CampusPage() {
         </div>
       </GlassCard>
 
-      {/* 二段切换：空教室自习 | 广工百宝箱 */}
-      <div className="glass-thin mb-4 grid grid-cols-2 rounded-full p-1" role="tablist" aria-label="校园服务">
+      {/* 三段切换：空教室自习 | 广工百宝箱 | 课间小游戏 */}
+      <div className="glass-thin mb-4 grid grid-cols-3 rounded-full p-1" role="tablist" aria-label="校园服务">
         {(
           [
             { id: 'rooms', label: '空教室自习' },
             { id: 'toolbox', label: '广工百宝箱' },
+            { id: 'games', label: '课间小游戏' },
           ] as const
         ).map((item) => {
           const active = activeTab === item.id;
@@ -142,7 +144,9 @@ export function CampusPage() {
         })}
       </div>
 
-      {activeTab === 'rooms' ? <EmptyClassroomPanel /> : <CampusToolboxPanel />}
+      {activeTab === 'rooms' && <EmptyClassroomPanel />}
+      {activeTab === 'toolbox' && <CampusToolboxPanel />}
+      {activeTab === 'games' && <GamesPanel />}
     </>
   );
 }
