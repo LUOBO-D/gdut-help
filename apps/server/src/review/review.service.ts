@@ -256,29 +256,37 @@ export class ReviewService {
     });
   }
 
-  private async recalculateMerchantScore(tx: Tx, merchantId: string) {
-    const [merchantAgg, globalAgg] = await Promise.all([
-      tx.review.aggregate({
-        where: { merchantId, status: 'visible' },
-        _count: { _all: true },
-        _sum: { scoreOverall: true },
-        _avg: { scoreOverall: true },
-      }),
-      tx.review.aggregate({
-        where: { status: 'visible' },
-        _avg: { scoreOverall: true },
-      }),
-    ]);
-
-    const count = merchantAgg._count._all;
-    const sum = merchantAgg._sum.scoreOverall ?? 0;
-    const avg = count > 0 ? Math.round((merchantAgg._avg.scoreOverall ?? 0) * 100) / 100 : 0;
-    const globalAvg = globalAgg._avg.scoreOverall ?? DEFAULT_GLOBAL_AVG;
-    const bayes = computeBayesScore(sum, count, globalAvg);
-
-    await tx.merchant.update({
-      where: { id: merchantId },
-      data: { ratingAvg: avg, ratingCount: count, bayesScore: bayes },
-    });
+  private recalculateMerchantScore(tx: Tx, merchantId: string) {
+    return recalculateMerchantScore(tx, merchantId);
   }
+}
+
+/**
+ * 按当前可见评价重算一家商家的均分、评分人数和贝叶斯分。
+ * 删评、改评和注销评价人时都必须在同一事务里调用，保证计数与明细一致。
+ */
+export async function recalculateMerchantScore(tx: Tx, merchantId: string): Promise<void> {
+  const [merchantAgg, globalAgg] = await Promise.all([
+    tx.review.aggregate({
+      where: { merchantId, status: 'visible' },
+      _count: { _all: true },
+      _sum: { scoreOverall: true },
+      _avg: { scoreOverall: true },
+    }),
+    tx.review.aggregate({
+      where: { status: 'visible' },
+      _avg: { scoreOverall: true },
+    }),
+  ]);
+
+  const count = merchantAgg._count._all;
+  const sum = merchantAgg._sum.scoreOverall ?? 0;
+  const avg = count > 0 ? Math.round((merchantAgg._avg.scoreOverall ?? 0) * 100) / 100 : 0;
+  const globalAvg = globalAgg._avg.scoreOverall ?? DEFAULT_GLOBAL_AVG;
+  const bayes = computeBayesScore(sum, count, globalAvg);
+
+  await tx.merchant.update({
+    where: { id: merchantId },
+    data: { ratingAvg: avg, ratingCount: count, bayesScore: bayes },
+  });
 }

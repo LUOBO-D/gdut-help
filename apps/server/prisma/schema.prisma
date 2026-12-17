@@ -341,7 +341,8 @@ model Merchant {
   tags         String[]         @default([])
   /// 营业信息，如 { meals: ["lunch", "dinner"], text: "10:30-21:00" }
   openHours    Json?            @map("open_hours")
-  submittedBy  String           @map("submitted_by") @db.Uuid
+  /// 提交人；提交人注销后置空，已上架的商家作为公共内容保留（他人的评价、菜品不受影响）
+  submittedBy  String?          @map("submitted_by") @db.Uuid
   confirmCount Int              @default(0) @map("confirm_count") @db.SmallInt
   status       MerchantStatus   @default(approved)
   ratingAvg    Float            @default(0) @map("rating_avg")
@@ -350,7 +351,7 @@ model Merchant {
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
 
-  submitter     User                   @relation(fields: [submittedBy], references: [id], onDelete: Cascade)
+  submitter     User?                  @relation(fields: [submittedBy], references: [id], onDelete: SetNull)
   confirmations MerchantConfirmation[]
   edits         MerchantEdit[]
   dishes        Dish[]
@@ -402,13 +403,14 @@ model Dish {
   name        String
   price       Int?       @db.SmallInt
   tags        String[]   @default([])
-  submittedBy String     @map("submitted_by") @db.Uuid
+  /// 补充人；补充人注销后置空，菜品作为公共内容保留
+  submittedBy String?    @map("submitted_by") @db.Uuid
   status      DishStatus @default(visible)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   merchant  Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  submitter User     @relation(fields: [submittedBy], references: [id], onDelete: Cascade)
+  submitter User?    @relation(fields: [submittedBy], references: [id], onDelete: SetNull)
 
   @@index([merchantId, status])
   @@map("dishes")

@@ -579,36 +579,44 @@ export class CourseReviewService implements OnModuleInit {
     });
   }
 
-  private async recalculateCourseStats(tx: Tx, courseId: string): Promise<SharedCourseRow> {
-    const [visibleReviews, globalAgg] = await Promise.all([
-      tx.courseReview.findMany({
-        where: { courseId, status: 'visible' },
-        select: {
-          scoreOverall: true,
-          scoreGrading: true,
-          scoreWorkload: true,
-          scoreQuality: true,
-          tags: true,
-        },
-      }),
-      tx.courseReview.aggregate({
-        where: { status: 'visible' },
-        _avg: { scoreOverall: true },
-      }),
-    ]);
-
-    const agg = computeCourseReviewAggregation(visibleReviews, globalAgg._avg.scoreOverall ?? DEFAULT_GLOBAL_AVG);
-    return tx.sharedCourse.update({
-      where: { id: courseId },
-      data: {
-        ratingOverall: agg.ratingOverall,
-        ratingGrading: agg.ratingGrading,
-        ratingWorkload: agg.ratingWorkload,
-        ratingQuality: agg.ratingQuality,
-        reviewCount: agg.reviewCount,
-        bayesScore: agg.bayesScore,
-        topTags: agg.topTags,
-      },
-    });
+  private recalculateCourseStats(tx: Tx, courseId: string): Promise<SharedCourseRow> {
+    return recalculateCourseStats(tx, courseId);
   }
+}
+
+/**
+ * 按当前可见评价重算一门课的各项均分、评价数、贝叶斯分和热门标签。
+ * 删评、改评和注销评价人时都必须在同一事务里调用。
+ */
+export async function recalculateCourseStats(tx: Tx, courseId: string): Promise<SharedCourseRow> {
+  const [visibleReviews, globalAgg] = await Promise.all([
+    tx.courseReview.findMany({
+      where: { courseId, status: 'visible' },
+      select: {
+        scoreOverall: true,
+        scoreGrading: true,
+        scoreWorkload: true,
+        scoreQuality: true,
+        tags: true,
+      },
+    }),
+    tx.courseReview.aggregate({
+      where: { status: 'visible' },
+      _avg: { scoreOverall: true },
+    }),
+  ]);
+
+  const agg = computeCourseReviewAggregation(visibleReviews, globalAgg._avg.scoreOverall ?? DEFAULT_GLOBAL_AVG);
+  return tx.sharedCourse.update({
+    where: { id: courseId },
+    data: {
+      ratingOverall: agg.ratingOverall,
+      ratingGrading: agg.ratingGrading,
+      ratingWorkload: agg.ratingWorkload,
+      ratingQuality: agg.ratingQuality,
+      reviewCount: agg.reviewCount,
+      bayesScore: agg.bayesScore,
+      topTags: agg.topTags,
+    },
+  });
 }

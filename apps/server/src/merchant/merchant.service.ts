@@ -68,7 +68,7 @@ export function toMerchant(row: MerchantWithDishes, viewer?: AuthUser): Merchant
     priceAvg: row.priceAvg,
     tags: row.tags,
     openHours: parseOpenHours(row.openHours),
-    submittedBy: canSeeSubmitter ? row.submittedBy : '',
+    submittedBy: canSeeSubmitter ? (row.submittedBy ?? '') : '',
     confirmCount: row.confirmCount,
     status: row.status,
     ratingAvg: row.ratingAvg,
@@ -247,6 +247,22 @@ export class MerchantService {
     if (!existing) throw new AppException(ErrorCode.NOT_FOUND, '商家不存在', HttpStatus.NOT_FOUND);
     if (existing.submittedBy !== user.id && user.role !== 'admin') {
       throw new AppException(ErrorCode.FORBIDDEN, '只能删除自己提交的商家', HttpStatus.FORBIDDEN);
+    }
+    // 删除商家会级联删掉这家店的评价、菜品和用餐反馈；已经有其他同学的贡献时，提交人不能自己删，交给管理员下架
+    if (user.role !== 'admin') {
+      const others = { userId: { not: user.id } };
+      const [otherReviews, otherDishes, otherFeedbacks] = await Promise.all([
+        this.prisma.review.count({ where: { merchantId: id, ...others } }),
+        this.prisma.dish.count({ where: { merchantId: id, OR: [{ submittedBy: null }, { submittedBy: { not: user.id } }] } }),
+        this.prisma.mealFeedback.count({ where: { merchantId: id, ...others } }),
+      ]);
+      if (otherReviews + otherDishes + otherFeedbacks > 0) {
+        throw new AppException(
+          ErrorCode.FORBIDDEN,
+          '这家店已经有其他同学的评价或菜品，不能直接删除；如需下架请联系管理员',
+          HttpStatus.FORBIDDEN,
+        );
+      }
     }
     await this.prisma.merchant.delete({ where: { id } });
   }
