@@ -189,11 +189,15 @@ model Todo {
   /// 重复周期：none 不重复 / daily 每天 / weekly 每周
   repeat      TodoRepeat @default(none)
   completedAt DateTime?  @map("completed_at") @db.Timestamptz
+  /// 重复待办的上一期。唯一：同一期最多只有一个后继，完成→重开→再完成会复用已有后继
+  previousId  String?    @unique @map("previous_id") @db.Uuid
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   reminders Reminder[]
+  previous  Todo?      @relation("TodoSeries", fields: [previousId], references: [id], onDelete: SetNull)
+  next      Todo?      @relation("TodoSeries")
 
   @@index([userId, completedAt])
   @@map("todos")

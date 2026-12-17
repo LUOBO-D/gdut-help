@@ -42,6 +42,9 @@ describe('TodoService repeating rollover', () => {
           return Promise.resolve({ ...createdNextRow, reminders: createdReminders });
         }),
         update: vi.fn().mockResolvedValue(existingRow),
+        // 条件更新成功（确实从未完成变成完成），且还没有后继
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
           createdNextRow = {
             id: 't2',
@@ -89,7 +92,12 @@ describe('TodoService repeating rollover', () => {
     expect(res.nextTodo?.id).toBe('t2');
     expect(res.nextTodo?.repeat).toBe('weekly');
     expect(createdTodos).toHaveLength(1);
+    expect(createdTodos[0]).toMatchObject({ previousId: 't1' });
     expect(createdReminders).toHaveLength(1);
     expect((createdNextRow!.dueAt as Date).getTime()).toBeGreaterThan(due.getTime());
+    expect(tx.todo.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', userId: 'u1', completedAt: null },
+      data: { completedAt: expect.any(Date) },
+    });
   });
 });

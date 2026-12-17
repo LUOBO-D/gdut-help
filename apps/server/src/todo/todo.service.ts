@@ -21,6 +21,20 @@ const PAST_GRACE_MS = 60_000;
 /** 已完成的待办在列表里保留几天 */
 const DONE_KEEP_DAYS = 7;
 const MAX_ACTIVE_TODOS_PER_USER = 500;
+/** 列表里最多带多少条最近 7 天完成的待办 */
+const MAX_RECENT_DONE = 200;
+
+/** 列表顺序：截止时间早的在前，没有截止时间的排最后；同样时按创建时间 */
+function compareTodoRows(a: TodoRow, b: TodoRow): number {
+  const ad = a.dueAt?.getTime();
+  const bd = b.dueAt?.getTime();
+  if (ad !== bd) {
+    if (ad === undefined) return 1;
+    if (bd === undefined) return -1;
+    return ad - bd;
+  }
+  return a.createdAt.getTime() - b.createdAt.getTime();
+}
 
 const toTodo = (t: TodoRow & { reminders: Reminder[] }): Todo => ({
   id: t.id,
@@ -40,16 +54,22 @@ const toTodo = (t: TodoRow & { reminders: Reminder[] }): Todo => ({
 export class TodoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 未完成的全部 + 最近 7 天完成的 */
+  /**
+   * 未完成的全部 + 最近 7 天完成的（最多 MAX_RECENT_DONE 条）。
+   * 未完成的数量已由新建时的上限约束，这里不再截断，避免超过 300 条时列表里少几条。
+   */
   async list(userId: string): Promise<Todo[]> {
     const since = new Date(Date.now() - DONE_KEEP_DAYS * 24 * 3600_000);
-    const rows = await this.prisma.todo.findMany({
-      where: { userId, OR: [{ completedAt: null }, { completedAt: { gte: since } }] },
-      include: { reminders: true },
-      orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
-      take: 300,
-    });
-    return rows.map(toTodo);
+    const [active, recentDone] = await Promise.all([
+      this.prisma.todo.findMany({ where: { userId, completedAt: null }, include: { reminders: true } }),
+      this.prisma.todo.findMany({
+        where: { userId, completedAt: { gte: since } },
+        include: { reminders: true },
+        orderBy: { completedAt: 'desc' },
+        take: MAX_RECENT_DONE,
+      }),
+    ]);
+    return [...active, ...recentDone].sort(compareTodoRows).map(toTodo);
   }
 
   async create(userId: string, data: TodoData): Promise<Todo> {
@@ -78,9 +98,12 @@ export class TodoService {
   async setCompleted(userId: string, id: string, completed: boolean): Promise<TodoCompleteResult> {
     await this.owned(userId, id);
     return this.prisma.$transaction(async (tx) => {
-      const prev = await tx.todo.findUniqueOrThrow({ where: { id }, include: { reminders: true } });
       const now = new Date();
-      await tx.todo.update({ where: { id }, data: { completedAt: completed ? now : null } });
+      // 条件更新：只有真正把它从「未完成」改成「完成」的那个请求才继续生成后继，两端同时点完成也只会生成一个
+      const transition = await tx.todo.updateMany({
+        where: { id, userId, completedAt: completed ? null : { not: null } },
+        data: { completedAt: completed ? now : null },
+      });
       if (completed) {
         await tx.reminder.updateMany({ where: { todoId: id, status: 'pending' }, data: { status: 'cancelled' } });
       } else {
@@ -91,9 +114,16 @@ export class TodoService {
         });
       }
 
-      // 重复待办首次从未完成→完成时，自动滚动生成下一次实例并继承提醒设置
+      // 重复待办从未完成→完成时，滚动生成下一次实例并继承提醒设置。
+      // 同一期最多一个后继（previous_id 唯一）：完成→重开→再完成时复用已有后继，保留用户对它做过的修改
       let nextTodo: Todo | null = null;
-      if (completed && !prev.completedAt && prev.repeat !== 'none') {
+      const prev = await tx.todo.findUniqueOrThrow({ where: { id }, include: { reminders: true } });
+      if (completed && transition.count > 0 && prev.repeat !== 'none') {
+        const existingNext = await tx.todo.findUnique({ where: { previousId: id }, include: { reminders: true } });
+        if (existingNext) {
+          const row = await tx.todo.findUniqueOrThrow({ where: { id }, include: { reminders: true } });
+          return { ...toTodo(row), nextTodo: toTodo(existingNext) };
+        }
         const nextDue = nextRepeatDueAt(prev.dueAt, prev.repeat, now);
         const created = await tx.todo.create({
           data: {
@@ -103,6 +133,7 @@ export class TodoService {
             dueAt: nextDue,
             priority: prev.priority,
             repeat: prev.repeat,
+            previousId: id,
           },
         });
         const specs: ReminderInput[] = [];

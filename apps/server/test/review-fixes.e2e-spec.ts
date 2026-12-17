@@ -13,6 +13,7 @@ import { ReviewService } from '../src/review/review.service.js';
 import { ClassReminderScheduler } from '../src/timetable/class-reminder.scheduler.js';
 import { TimetableService } from '../src/timetable/timetable.service.js';
 import { ReminderScheduler } from '../src/todo/reminder.scheduler.js';
+import { TodoService } from '../src/todo/todo.service.js';
 import { UsersService } from '../src/users/users.service.js';
 
 /**
@@ -41,6 +42,7 @@ describe('Review fixes (real DB)', () => {
   let selection: CourseSelectionService;
   let reminderScheduler: ReminderScheduler;
   let classScheduler: ClassReminderScheduler;
+  let todos: TodoService;
   const push = { sendToUser: vi.fn().mockResolvedValue({ sent: 0, failed: 0, removed: 0 }) };
 
   beforeAll(async () => {
@@ -61,6 +63,7 @@ describe('Review fixes (real DB)', () => {
     selection = app.get(CourseSelectionService);
     reminderScheduler = app.get(ReminderScheduler);
     classScheduler = app.get(ClassReminderScheduler);
+    todos = app.get(TodoService);
   });
 
   afterAll(async () => {
@@ -287,6 +290,47 @@ describe('Review fixes (real DB)', () => {
 
       expect(await prisma.notification.count({ where: { userId: { in: ids } } })).toBe(count);
       expect(await prisma.classNotifyLog.count({ where: { userId: { in: ids } } })).toBe(count);
+    });
+  });
+
+  describe('04 待办后继与列表', () => {
+    const weekly = (title: string) => ({
+      title,
+      note: null,
+      dueAt: new Date(Date.now() + 2 * 24 * 3600_000).toISOString(),
+      priority: 3,
+      repeat: 'weekly' as const,
+      reminders: [{ offsetMinutes: 30 }],
+    });
+
+    it('complete → reopen → complete keeps a single successor', async () => {
+      const u = await makeUser('u04a');
+      const todo = await todos.create(u.id, weekly('每周组会'));
+      const first = await todos.setCompleted(u.id, todo.id, true);
+      expect(first.nextTodo).not.toBeNull();
+      await todos.setCompleted(u.id, todo.id, false);
+      const second = await todos.setCompleted(u.id, todo.id, true);
+      expect(second.nextTodo?.id).toBe(first.nextTodo?.id);
+      expect(await prisma.todo.count({ where: { userId: u.id } })).toBe(2);
+    });
+
+    it('two concurrent completions create only one successor', async () => {
+      const u = await makeUser('u04b');
+      const todo = await todos.create(u.id, weekly('每周健身'));
+      const results = await Promise.allSettled([
+        todos.setCompleted(u.id, todo.id, true),
+        todos.setCompleted(u.id, todo.id, true),
+        todos.setCompleted(u.id, todo.id, true),
+      ]);
+      expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+      expect(await prisma.todo.count({ where: { userId: u.id, previousId: todo.id } })).toBe(1);
+      expect(await prisma.todo.count({ where: { userId: u.id } })).toBe(2);
+    });
+
+    it('lists all active todos even past 300', async () => {
+      const u = await makeUser('u04c');
+      await prisma.todo.createMany({ data: Array.from({ length: 301 }, (_, i) => ({ userId: u.id, title: `待办 ${i}` })) });
+      expect(await todos.list(u.id)).toHaveLength(301);
     });
   });
 });
