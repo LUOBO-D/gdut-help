@@ -16,6 +16,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # 端到端测试用的临时 PostgreSQL 16（与生产同版本）；账号密码只在这台一次性容器里有效
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gduthelp
+          POSTGRES_PASSWORD: gduthelp-ci
+          POSTGRES_DB: gduthelp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gduthelp -d gduthelp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,6 +63,21 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+      - name: Apply migrations to the CI database
+        env:
+          DATABASE_URL: postgresql://gduthelp:gduthelp-ci@127.0.0.1:5432/gduthelp_test
+        run: pnpm --filter @gduthelp/server exec prisma migrate deploy
+
+      - name: E2E tests (real PostgreSQL)
+        env:
+          DATABASE_URL: postgresql://gduthelp:gduthelp-ci@127.0.0.1:5432/gduthelp_test
+          NODE_ENV: test
+        run: |
+          # 每次运行现生成一次性的测试密钥
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export AUTH_CODE_SECRET="$(openssl rand -hex 32)"
+          pnpm --filter @gduthelp/server test:e2e
 
       - name: Build server & web
         run: |
