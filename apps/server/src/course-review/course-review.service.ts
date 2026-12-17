@@ -589,22 +589,21 @@ export class CourseReviewService implements OnModuleInit {
  * 删评、改评和注销评价人时都必须在同一事务里调用。
  */
 export async function recalculateCourseStats(tx: Tx, courseId: string): Promise<SharedCourseRow> {
-  const [visibleReviews, globalAgg] = await Promise.all([
-    tx.courseReview.findMany({
-      where: { courseId, status: 'visible' },
-      select: {
-        scoreOverall: true,
-        scoreGrading: true,
-        scoreWorkload: true,
-        scoreQuality: true,
-        tags: true,
-      },
-    }),
-    tx.courseReview.aggregate({
-      where: { status: 'visible' },
-      _avg: { scoreOverall: true },
-    }),
-  ]);
+  // 事务里共用一个连接，两次查询逐条执行
+  const visibleReviews = await tx.courseReview.findMany({
+    where: { courseId, status: 'visible' },
+    select: {
+      scoreOverall: true,
+      scoreGrading: true,
+      scoreWorkload: true,
+      scoreQuality: true,
+      tags: true,
+    },
+  });
+  const globalAgg = await tx.courseReview.aggregate({
+    where: { status: 'visible' },
+    _avg: { scoreOverall: true },
+  });
 
   const agg = computeCourseReviewAggregation(visibleReviews, globalAgg._avg.scoreOverall ?? DEFAULT_GLOBAL_AVG);
   return tx.sharedCourse.update({

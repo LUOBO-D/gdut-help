@@ -20,6 +20,8 @@ describe('GDUT Help Real-DB HTTP E2E', () => {
   let guardCache: UserGuardCacheService;
   const capturedCodes = new Map<string, string>();
   let createdTempSemesterId: string | null = null;
+  // 提交人注销后已上架商家作为公共内容保留（不再级联删除），测试结束时按 id 清理自己建的商家
+  const createdMerchantIds: string[] = [];
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
@@ -60,6 +62,7 @@ describe('GDUT Help Real-DB HTTP E2E', () => {
 
   afterAll(async () => {
     if (prisma) {
+      if (createdMerchantIds.length) await prisma.merchant.deleteMany({ where: { id: { in: createdMerchantIds } } });
       await prisma.user.deleteMany({ where: { email: { in: [EMAIL_A, EMAIL_B, EMAIL_BAN] } } });
       await prisma.emailCode.deleteMany({ where: { email: { in: [EMAIL_A, EMAIL_B, EMAIL_BAN] } } });
       if (createdTempSemesterId) {
@@ -195,6 +198,7 @@ describe('GDUT Help Real-DB HTTP E2E', () => {
       })
       .expect(201);
     const merchantId = merchantRes.body.data.id as string;
+    createdMerchantIds.push(merchantId);
 
     const simRes = await request(app.getHttpServer())
       .get(`/api/v1/merchants/similar?campusId=hemc&name=${encodeURIComponent(`E2E测试煲仔饭-${RUN_ID.slice(0, 5)}`)}`)

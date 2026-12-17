@@ -332,6 +332,28 @@ describe('Review fixes (real DB)', () => {
       await prisma.todo.createMany({ data: Array.from({ length: 301 }, (_, i) => ({ userId: u.id, title: `待办 ${i}` })) });
       expect(await todos.list(u.id)).toHaveLength(301);
     });
+
+    it('exports every todo and the personal data that used to be missing', async () => {
+      const u = await makeUser('u04d');
+      const doneAt = new Date();
+      await prisma.todo.createMany({
+        data: [
+          ...Array.from({ length: 301 }, (_, i) => ({ userId: u.id, title: `未完成 ${i}` })),
+          ...Array.from({ length: 200 }, (_, i) => ({ userId: u.id, title: `已完成 ${i}`, completedAt: doneAt })),
+        ],
+      });
+      await prisma.courseSelectionReminder.create({ data: { userId: u.id, title: '公选正选', startAt: new Date() } });
+      await prisma.cetRecord.create({ data: { userId: u.id, level: 'cet4', examSession: '2026-06', totalScore: 520 } });
+
+      const data = await users.exportData(u.id);
+      expect(data.formatVersion).toBe(2);
+      expect(data.todos).toHaveLength(501);
+      expect(data.counts?.todos).toBe(501);
+      expect(data.truncated).toEqual([]);
+      expect(data.courseSelectionReminders).toHaveLength(1);
+      expect(data.cetRecords?.[0]).toMatchObject({ level: 'cet4', totalScore: 520 });
+      expect(data.excluded?.length).toBeGreaterThan(0);
+    });
   });
 
   describe('05 榜单在全部商家中排名', () => {

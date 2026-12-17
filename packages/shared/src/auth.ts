@@ -164,8 +164,19 @@ export const deleteAccountSchema = z.object({
 });
 export type DeleteAccountRequest = z.infer<typeof deleteAccountSchema>;
 
+/** 导出格式版本：2 起每类数据不再按小上限截断，并补齐提醒、选课、四六级、第二课堂、学分计划、课程评价与用餐反馈 */
+export const USER_DATA_EXPORT_VERSION = 2;
+
 export interface UserDataExport {
+  /** 导出格式版本（见 USER_DATA_EXPORT_VERSION），旧版导出没有这个字段 */
+  formatVersion?: number;
   exportedAt: string;
+  /** 每一类导出了多少条，方便核对 */
+  counts?: Record<string, number>;
+  /** 条数达到安全上限、可能没导全的类别（正常为空） */
+  truncated?: string[];
+  /** 有意不导出的内容：登录凭证、会话、推送订阅、安全日志、去重日志、站内通知 */
+  excluded?: string[];
   profile: UserProfile;
   preference: {
     tastes: string[];
@@ -232,6 +243,7 @@ export interface UserDataExport {
     repeat: string;
     completedAt: string | null;
     createdAt: string;
+    reminders?: { offsetMinutes: number | null; fireAt: string; status: string }[];
   }[];
   moodLogs: {
     date: string;
@@ -247,5 +259,72 @@ export interface UserDataExport {
     scoreOverall: number;
     content: string;
     createdAt: string;
+  }[];
+  courseSelectionReminders?: {
+    title: string;
+    kind: string;
+    startAt: string;
+    endAt: string | null;
+    enabled: boolean;
+    leadMinutes: number[];
+    note: string | null;
+    source: string;
+  }[];
+  cetRecords?: {
+    level: string;
+    examSession: string;
+    totalScore: number;
+    listening: number | null;
+    reading: number | null;
+    writing: number | null;
+    oralGrade: string | null;
+    ticketNo: string | null;
+    note: string | null;
+    source: string;
+  }[];
+  secondClassRecords?: {
+    academicYear: string;
+    semesterCode: string;
+    title: string;
+    category: string;
+    hours: number;
+    credits: number;
+    activityDate: string;
+    organizer: string | null;
+    status: string;
+    note: string | null;
+    source: string;
+  }[];
+  creditPlan?: {
+    totalTarget: number;
+    generalRequiredTarget: number;
+    majorRequiredTarget: number;
+    majorElectiveTarget: number;
+    generalElectiveTarget: number;
+    practiceTarget: number;
+    majorName: string | null;
+    secondClassSemesterTarget: number;
+    secondClassYearTarget: number;
+  } | null;
+  courseReviews?: {
+    courseName: string;
+    teacherName: string;
+    scoreOverall: number;
+    scoreGrading: number;
+    scoreWorkload: number;
+    scoreQuality: number;
+    attendance: string;
+    examFormat: string;
+    semesterTaken: string | null;
+    tags: string[];
+    content: string;
+    anonymous: boolean;
+    createdAt: string;
+  }[];
+  mealFeedbacks?: {
+    merchantName: string;
+    meal: string;
+    action: string;
+    date: string;
   }[];
 }

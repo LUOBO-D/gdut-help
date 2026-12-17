@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import {
   ErrorCode,
+  USER_DATA_EXPORT_VERSION,
   type UpdateProfileRequest,
   type UserDataExport,
   type UserProfile,
@@ -8,10 +9,13 @@ import {
 import { UserGuardCacheService } from '../auth/user-guard-cache.service.js';
 import { AppException } from '../common/app.exception.js';
 import { recalculateCourseStats } from '../course-review/course-review.service.js';
-import type { User } from '../generated/prisma/client.js';
+import { Prisma, type User } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recalculateMerchantScore } from '../review/review.service.js';
 import { SecurityAuditService } from '../security/security-audit.service.js';
+
+/** 导出时每一类数据的安全上限（远高于正常使用量，只防异常数据把内存打满） */
+const EXPORT_LIMIT = 10_000;
 
 export function toUserProfile(user: User): UserProfile {
   return {
@@ -47,55 +51,94 @@ export class UsersService {
     return toUserProfile(await this.prisma.user.update({ where: { id: userId }, data }));
   }
 
-  /** 导出当前账号的完整个人数据（JSON 备份） */
+  /**
+   * 导出当前账号的完整个人数据（JSON 备份）。
+   * 在一个可重复读事务里读取，各类数据来自同一时刻的快照；每类最多 EXPORT_LIMIT 条（正常远远用不到），
+   * 达到上限的类别写进 truncated，各类条数写进 counts，方便核对。
+   */
   async exportData(userId: string): Promise<UserDataExport> {
-    const [user, pref, courses, exams, fitnessRecords, courseGrades, todos, moodLogs, reviews] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId } }),
-      this.prisma.userPreference.findUnique({ where: { userId } }),
-      this.prisma.course.findMany({
-        where: { userId },
-        include: { slots: true, semester: { select: { name: true } } },
-        orderBy: { createdAt: 'asc' },
-        take: 200,
-      }),
-      this.prisma.exam.findMany({
-        where: { userId },
-        include: { semester: { select: { name: true } } },
-        orderBy: [{ examDate: 'asc' }, { startTime: 'asc' }],
-        take: 200,
-      }),
-      this.prisma.fitnessRecord.findMany({
-        where: { userId },
-        orderBy: [{ academicYear: 'desc' }, { gradeYear: 'desc' }],
-        take: 50,
-      }),
-      this.prisma.courseGrade.findMany({
-        where: { userId },
-        orderBy: [{ semesterCode: 'desc' }, { credits: 'desc' }],
-        take: 500,
-      }),
-      this.prisma.todo.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'asc' },
-        take: 500,
-      }),
-      this.prisma.moodLog.findMany({
-        where: { userId },
-        orderBy: { date: 'desc' },
-        take: 500,
-      }),
-      this.prisma.review.findMany({
-        where: { userId },
-        include: { merchant: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-      }),
-    ]);
+    return this.prisma.$transaction((tx) => this.collectExport(tx, userId), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      timeout: 30_000,
+    });
+  }
 
+  private async collectExport(tx: Prisma.TransactionClient, userId: string): Promise<UserDataExport> {
+    const take = EXPORT_LIMIT;
+    // 事务里的查询共用一个连接，逐条执行（pg 不再支持同一连接上并发查询）
+    const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new AppException(ErrorCode.UNAUTHORIZED, '账号不存在', HttpStatus.UNAUTHORIZED);
+    const pref = await tx.userPreference.findUnique({ where: { userId } });
+    const courses = await tx.course.findMany({
+      where: { userId },
+      include: { slots: true, semester: { select: { name: true } } },
+      orderBy: { createdAt: 'asc' },
+      take,
+    });
+    const exams = await tx.exam.findMany({
+      where: { userId },
+      include: { semester: { select: { name: true } } },
+      orderBy: [{ examDate: 'asc' }, { startTime: 'asc' }],
+      take,
+    });
+    const fitnessRecords = await tx.fitnessRecord.findMany({
+      where: { userId },
+      orderBy: [{ academicYear: 'desc' }, { gradeYear: 'desc' }],
+      take,
+    });
+    const courseGrades = await tx.courseGrade.findMany({
+      where: { userId },
+      orderBy: [{ semesterCode: 'desc' }, { credits: 'desc' }],
+      take,
+    });
+    const todos = await tx.todo.findMany({ where: { userId }, include: { reminders: true }, orderBy: { createdAt: 'asc' }, take });
+    const moodLogs = await tx.moodLog.findMany({ where: { userId }, orderBy: { date: 'desc' }, take });
+    const reviews = await tx.review.findMany({
+      where: { userId },
+      include: { merchant: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+    const selections = await tx.courseSelectionReminder.findMany({ where: { userId }, orderBy: { startAt: 'asc' }, take });
+    const cetRecords = await tx.cetRecord.findMany({ where: { userId }, orderBy: [{ level: 'asc' }, { examSession: 'asc' }], take });
+    const secondClassRecords = await tx.secondClassRecord.findMany({ where: { userId }, orderBy: [{ activityDate: 'asc' }], take });
+    const creditPlan = await tx.userCreditPlan.findUnique({ where: { userId } });
+    const courseReviews = await tx.courseReview.findMany({
+      where: { userId },
+      include: { course: { select: { courseName: true, teacherName: true } } },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+    const mealFeedbacks = await tx.mealFeedback.findMany({
+      where: { userId },
+      include: { merchant: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+
+    const sections: Record<string, unknown[]> = {
+      courses,
+      exams,
+      fitnessRecords,
+      grades: courseGrades,
+      todos,
+      moodLogs,
+      reviews,
+      courseSelectionReminders: selections,
+      cetRecords,
+      secondClassRecords,
+      courseReviews,
+      mealFeedbacks,
+    };
 
     return {
+      formatVersion: USER_DATA_EXPORT_VERSION,
       exportedAt: new Date().toISOString(),
+      counts: Object.fromEntries(Object.entries(sections).map(([key, rows]) => [key, rows.length])),
+      truncated: Object.entries(sections)
+        .filter(([, rows]) => rows.length >= take)
+        .map(([key]) => key),
+      excluded: ['登录密码与验证码', '登录会话与刷新令牌', '推送订阅', '安全审计日志', '提醒去重日志', '站内通知'],
       profile: toUserProfile(user),
       preference: pref
         ? {
@@ -170,6 +213,11 @@ export class UsersService {
         repeat: t.repeat,
         completedAt: t.completedAt?.toISOString() ?? null,
         createdAt: t.createdAt.toISOString(),
+        reminders: t.reminders.map((r) => ({
+          offsetMinutes: r.offsetMinutes,
+          fireAt: r.fireAt.toISOString(),
+          status: r.status,
+        })),
       })),
       moodLogs: moodLogs.map((m) => ({
         date: m.date,
@@ -185,6 +233,75 @@ export class UsersService {
         scoreOverall: r.scoreOverall,
         content: r.content,
         createdAt: r.createdAt.toISOString(),
+      })),
+      courseSelectionReminders: selections.map((s) => ({
+        title: s.title,
+        kind: s.kind,
+        startAt: s.startAt.toISOString(),
+        endAt: s.endAt?.toISOString() ?? null,
+        enabled: s.enabled,
+        leadMinutes: s.leadMinutes,
+        note: s.note,
+        source: s.source,
+      })),
+      cetRecords: cetRecords.map((c) => ({
+        level: c.level,
+        examSession: c.examSession,
+        totalScore: c.totalScore,
+        listening: c.listening,
+        reading: c.reading,
+        writing: c.writing,
+        oralGrade: c.oralGrade,
+        ticketNo: c.ticketNo,
+        note: c.note,
+        source: c.source,
+      })),
+      secondClassRecords: secondClassRecords.map((s) => ({
+        academicYear: s.academicYear,
+        semesterCode: s.semesterCode,
+        title: s.title,
+        category: s.category,
+        hours: s.hours,
+        credits: s.credits,
+        activityDate: s.activityDate,
+        organizer: s.organizer,
+        status: s.status,
+        note: s.note,
+        source: s.source,
+      })),
+      creditPlan: creditPlan
+        ? {
+            totalTarget: creditPlan.totalTarget,
+            generalRequiredTarget: creditPlan.generalRequiredTarget,
+            majorRequiredTarget: creditPlan.majorRequiredTarget,
+            majorElectiveTarget: creditPlan.majorElectiveTarget,
+            generalElectiveTarget: creditPlan.generalElectiveTarget,
+            practiceTarget: creditPlan.practiceTarget,
+            majorName: creditPlan.majorName,
+            secondClassSemesterTarget: creditPlan.secondClassSemesterTarget,
+            secondClassYearTarget: creditPlan.secondClassYearTarget,
+          }
+        : null,
+      courseReviews: courseReviews.map((r) => ({
+        courseName: r.course.courseName,
+        teacherName: r.course.teacherName,
+        scoreOverall: r.scoreOverall,
+        scoreGrading: r.scoreGrading,
+        scoreWorkload: r.scoreWorkload,
+        scoreQuality: r.scoreQuality,
+        attendance: r.attendance,
+        examFormat: r.examFormat,
+        semesterTaken: r.semesterTaken,
+        tags: r.tags,
+        content: r.content,
+        anonymous: r.anonymous,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      mealFeedbacks: mealFeedbacks.map((f) => ({
+        merchantName: f.merchant.name,
+        meal: f.meal,
+        action: f.action,
+        date: f.date,
       })),
     };
   }
@@ -206,12 +323,10 @@ export class UsersService {
     }
     await this.prisma.$transaction(
       async (tx) => {
-        const [myReviews, myLikes, myCourseReviews, myCourseLikes] = await Promise.all([
-          tx.review.findMany({ where: { userId }, select: { merchantId: true } }),
-          tx.reviewLike.findMany({ where: { userId }, select: { reviewId: true } }),
-          tx.courseReview.findMany({ where: { userId }, select: { courseId: true } }),
-          tx.courseReviewLike.findMany({ where: { userId }, select: { reviewId: true } }),
-        ]);
+        const myReviews = await tx.review.findMany({ where: { userId }, select: { merchantId: true } });
+        const myLikes = await tx.reviewLike.findMany({ where: { userId }, select: { reviewId: true } });
+        const myCourseReviews = await tx.courseReview.findMany({ where: { userId }, select: { courseId: true } });
+        const myCourseLikes = await tx.courseReviewLike.findMany({ where: { userId }, select: { reviewId: true } });
 
         await tx.merchant.deleteMany({ where: { submittedBy: userId, status: { in: ['pending', 'rejected'] } } });
         await tx.user.delete({ where: { id: userId } });
