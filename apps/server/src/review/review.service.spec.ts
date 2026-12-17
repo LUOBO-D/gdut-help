@@ -78,10 +78,14 @@ describe('ReviewService', () => {
       createdAt: now,
       updatedAt: now,
     });
+    const rows = [baseMerchant('m1', 'A店'), baseMerchant('m2', 'B店')];
     const prisma = {
-      merchant: { findMany: vi.fn().mockResolvedValue([baseMerchant('m1', 'A店'), baseMerchant('m2', 'B店')]) },
-      review: { findMany: vi.fn().mockResolvedValue([{ merchantId: 'm2', likeCount: 4 }]) },
-      mealFeedback: { findMany: vi.fn().mockResolvedValue([{ merchantId: 'm1' }]) },
+      merchant: {
+        // 第一次：全部候选（排序字段）；第二次：上榜商家的完整资料
+        findMany: vi.fn().mockResolvedValueOnce(rows).mockResolvedValueOnce(rows),
+      },
+      review: { groupBy: vi.fn().mockResolvedValue([{ merchantId: 'm2', _count: { _all: 1 }, _sum: { likeCount: 4 } }]) },
+      mealFeedback: { groupBy: vi.fn().mockResolvedValue([{ merchantId: 'm1', _count: { _all: 1 } }]) },
     };
 
     const service = new ReviewService(prisma as unknown as PrismaService);

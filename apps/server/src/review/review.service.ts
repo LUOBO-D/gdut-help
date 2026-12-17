@@ -23,6 +23,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 type Tx = Prisma.TransactionClient;
 
+/** 每个榜单展示的商家数 */
+const RANKING_SIZE = 50;
+
 const INCLUDE_DISHES = {
   dishes: {
     where: { status: 'visible' as const },
@@ -44,72 +47,64 @@ export class ReviewService {
     const campusId = opts.campusId || DEFAULT_CAMPUS_ID;
     const category = opts.type === 'category' ? opts.category : undefined;
 
-    const merchants = await this.prisma.merchant.findMany({
-      where: {
-        campusId,
-        status: 'approved',
-        ...(category ? { category } : {}),
-      },
-      include: INCLUDE_DISHES,
-      take: 100,
+    // 先在全部符合条件的商家里排名（只取排序要用的字段），再只为前 50 名加载完整资料。
+    // 以前先任取 100 家再排序，商家超过 100 家时榜单会漏掉真正的高分店
+    const candidates = await this.prisma.merchant.findMany({
+      where: { campusId, status: 'approved', ...(category ? { category } : {}) },
+      select: { id: true, name: true, bayesScore: true, ratingCount: true, ratingAvg: true },
     });
 
     if (opts.type === 'weekly') {
       const now = opts.now ?? new Date();
       const sinceDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
       const sinceDayStr = addDays(today(now), -7);
-      const ids = merchants.map((m) => m.id);
+      const ids = candidates.map((m) => m.id);
 
-      const [recentReviews, recentFeedbacks] = ids.length
+      // 评价和采纳分别按商家汇总，再合并计算热度
+      const [reviewStats, feedbackStats] = ids.length
         ? await Promise.all([
-            this.prisma.review.findMany({
+            this.prisma.review.groupBy({
+              by: ['merchantId'],
               where: { merchantId: { in: ids }, status: 'visible', createdAt: { gte: sinceDate } },
-              select: { merchantId: true, likeCount: true },
+              _count: { _all: true },
+              _sum: { likeCount: true },
             }),
-            this.prisma.mealFeedback.findMany({
+            this.prisma.mealFeedback.groupBy({
+              by: ['merchantId'],
               where: { merchantId: { in: ids }, action: 'accepted', date: { gte: sinceDayStr } },
-              select: { merchantId: true },
+              _count: { _all: true },
             }),
           ])
         : [[], []];
 
       const stats = new Map<string, { reviews: number; likes: number; accepted: number }>();
-      const get = (id: string) => {
-        let s = stats.get(id);
-        if (!s) {
-          s = { reviews: 0, likes: 0, accepted: 0 };
-          stats.set(id, s);
-        }
-        return s;
-      };
-      for (const r of recentReviews) {
-        const s = get(r.merchantId);
-        s.reviews += 1;
-        s.likes += r.likeCount;
+      for (const r of reviewStats) {
+        stats.set(r.merchantId, { reviews: r._count._all, likes: r._sum.likeCount ?? 0, accepted: 0 });
       }
-      for (const f of recentFeedbacks) {
-        get(f.merchantId).accepted += 1;
+      for (const f of feedbackStats) {
+        const s = stats.get(f.merchantId) ?? { reviews: 0, likes: 0, accepted: 0 };
+        s.accepted = f._count._all;
+        stats.set(f.merchantId, s);
       }
 
-      const items: RankedMerchant[] = merchants
-        .map((m) => ({
-          merchant: toMerchant(m),
-          weeklyHeat: computeWeeklyHeat(stats.get(m.id) ?? { reviews: 0, likes: 0, accepted: 0 }),
-        }))
+      const ranked = candidates
+        .map((m) => ({ m, weeklyHeat: computeWeeklyHeat(stats.get(m.id) ?? { reviews: 0, likes: 0, accepted: 0 }) }))
         .sort(
           (a, b) =>
             (b.weeklyHeat ?? 0) - (a.weeklyHeat ?? 0) ||
-            b.merchant.bayesScore - a.merchant.bayesScore ||
-            b.merchant.ratingCount - a.merchant.ratingCount,
+            b.m.bayesScore - a.m.bayesScore ||
+            b.m.ratingCount - a.m.ratingCount,
         )
-        .slice(0, 50)
-        .map((x, idx) => ({ rank: idx + 1, merchant: x.merchant, weeklyHeat: x.weeklyHeat }));
+        .slice(0, RANKING_SIZE);
+      const full = await this.loadMerchants(ranked.map((x) => x.m.id));
+      const items: RankedMerchant[] = ranked
+        .filter((x) => full.has(x.m.id))
+        .map((x, idx) => ({ rank: idx + 1, merchant: toMerchant(full.get(x.m.id)!), weeklyHeat: x.weeklyHeat }));
 
       return { type: opts.type, items };
     }
 
-    const items: RankedMerchant[] = merchants
-      .map((m) => toMerchant(m))
+    const top = [...candidates]
       .sort(
         (a, b) =>
           b.bayesScore - a.bayesScore ||
@@ -117,10 +112,19 @@ export class ReviewService {
           b.ratingAvg - a.ratingAvg ||
           a.name.localeCompare(b.name, 'zh-CN'),
       )
-      .slice(0, 50)
-      .map((merchant, idx) => ({ rank: idx + 1, merchant }));
+      .slice(0, RANKING_SIZE);
+    const full = await this.loadMerchants(top.map((m) => m.id));
+    const items: RankedMerchant[] = top
+      .filter((m) => full.has(m.id))
+      .map((m, idx) => ({ rank: idx + 1, merchant: toMerchant(full.get(m.id)!) }));
 
     return { type: opts.type, items };
+  }
+
+  /** 为上榜商家加载完整资料（含菜品），按 id 索引 */
+  private async loadMerchants(ids: string[]) {
+    const rows = await this.prisma.merchant.findMany({ where: { id: { in: ids } }, include: INCLUDE_DISHES });
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   /** 查看某商家的评价流、四维平均分以及当前用户的评价 */

@@ -333,4 +333,47 @@ describe('Review fixes (real DB)', () => {
       expect(await todos.list(u.id)).toHaveLength(301);
     });
   });
+
+  describe('05 榜单在全部商家中排名', () => {
+    const RANK_CAMPUS = `e2e-rank-${RUN_ID}`;
+
+    afterAll(async () => {
+      await prisma.merchant.deleteMany({ where: { campusId: RANK_CAMPUS } });
+    });
+
+    it('takes the true top 50 out of 121 merchants, and weekly heat counts every merchant', async () => {
+      const owner = await makeUser('u05');
+      // 分数打乱后写入，数据库返回顺序与分数无关
+      const scores = Array.from({ length: 121 }, (_, i) => i + 1).sort((a, b) => ((a * 7919) % 121) - ((b * 7919) % 121));
+      await prisma.merchant.createMany({
+        data: scores.map((s, i) => ({
+          name: `榜单店 ${i}`,
+          category: 'restaurant' as const,
+          campusId: RANK_CAMPUS,
+          locationText: '测试楼',
+          priceAvg: 15,
+          submittedBy: owner.id,
+          bayesScore: s / 10,
+          ratingCount: 1,
+        })),
+      });
+      const all = await prisma.merchant.findMany({ where: { campusId: RANK_CAMPUS }, select: { id: true, bayesScore: true, createdAt: true } });
+      const expected = [...all].sort((a, b) => b.bayesScore - a.bayesScore).slice(0, 50).map((m) => m.id);
+
+      const overall = await reviews.getRankings({ type: 'overall', campusId: RANK_CAMPUS });
+      expect(overall.items.map((x) => x.merchant.id)).toEqual(expected);
+
+      // 分数最低的那家这周最热：周榜第一必须是它
+      const coldest = [...all].sort((a, b) => a.bayesScore - b.bayesScore)[0]!;
+      for (const tag of ['r1', 'r2', 'r3']) {
+        const fan = await makeUser(`u05-${tag}`);
+        await prisma.review.create({
+          data: { userId: fan.id, merchantId: coldest.id, scoreTaste: 5, scoreValue: 5, scoreEnv: 5, scoreSpeed: 5, scoreOverall: 5 },
+        });
+      }
+      const weekly = await reviews.getRankings({ type: 'weekly', campusId: RANK_CAMPUS });
+      expect(weekly.items).toHaveLength(50);
+      expect(weekly.items[0]!.merchant.id).toBe(coldest.id);
+    });
+  });
 });
