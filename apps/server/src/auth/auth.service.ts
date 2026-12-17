@@ -13,7 +13,7 @@ import { ENV, type Env } from '../config/env.js';
 import type { User } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { toUserProfile } from '../users/users.service.js';
+import { toUserProfile } from '../users/user-profile.mapper.js';
 import {
   DUMMY_PASSWORD_HASH,
   generateEmailCode,

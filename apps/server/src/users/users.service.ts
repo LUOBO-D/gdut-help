@@ -9,29 +9,17 @@ import {
 import { UserGuardCacheService } from '../auth/user-guard-cache.service.js';
 import { AppException } from '../common/app.exception.js';
 import { recalculateCourseStats } from '../course-review/course-review.service.js';
-import { Prisma, type User } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recalculateMerchantScore } from '../review/review.service.js';
 import { SecurityAuditService } from '../security/security-audit.service.js';
+import { toUserProfile } from './user-profile.mapper.js';
 
 /** 导出时每一类数据的安全上限（远高于正常使用量，只防异常数据把内存打满） */
 const EXPORT_LIMIT = 10_000;
 
-export function toUserProfile(user: User): UserProfile {
-  return {
-    id: user.id,
-    email: user.email,
-    nickname: user.nickname,
-    avatarUrl: user.avatarUrl,
-    role: user.role,
-    campusId: user.campusId,
-    remindByEmail: user.remindByEmail,
-    remindMeal: user.remindMeal,
-    classRemindMinutes: user.classRemindMinutes,
-    hasPassword: Boolean(user.passwordHash),
-    createdAt: user.createdAt.toISOString(),
-  };
-}
+// 保持原导出路径兼容；实现移到独立的纯映射文件
+export { toUserProfile };
 
 @Injectable()
 export class UsersService {
