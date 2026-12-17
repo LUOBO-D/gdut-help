@@ -6,6 +6,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RecommendService } from './recommend.service.js';
 
 const POLL_MS = 5 * 60 * 1000;
+/** 每页读取的用户数 */
+const PAGE_SIZE = 200;
+/** 每轮最多处理这么久，留出余量不和下一轮重叠 */
+const MAX_ROUND_MS = 4 * 60 * 1000;
 
 /** 北京时间饭点推送窗口：午饭 11:25–11:55，晚饭 17:15–17:45 */
 export function activeMealWindow(now: Date): MealType | null {
@@ -48,42 +52,39 @@ export class MealNotifyScheduler implements OnApplicationBootstrap, OnModuleDest
     if (!meal || this.running) return 0;
     this.running = true;
     const date = today(now);
+    const startedAt = Date.now();
     let sent = 0;
 
     try {
-      const users = await this.prisma.user.findMany({
-        where: { remindMeal: true, status: 'normal' },
-        select: { id: true },
-        take: 200,
-      });
-
-      for (const u of users) {
-        const already = await this.prisma.mealNotifyLog.findUnique({
-          where: { userId_date_meal: { userId: u.id, date, meal } },
+      // 只取今天这一餐还没推送过的人，按 id 游标翻页，人数再多也能遍历完
+      let lastId: string | undefined;
+      pages: for (;;) {
+        const users = await this.prisma.user.findMany({
+          where: {
+            remindMeal: true,
+            status: 'normal',
+            mealNotifyLogs: { none: { date, meal } },
+            ...(lastId ? { id: { gt: lastId } } : {}),
+          },
           select: { id: true },
+          orderBy: { id: 'asc' },
+          take: PAGE_SIZE,
         });
-        if (already) continue;
-
-        const rec = await this.recommend.recommendMeals(u.id, { meal, now });
-        const top = rec.items[0];
-        if (!top) continue;
-
-        // 先写幂等日志再通知，防止服务重启或并发重复推送
-        try {
-          await this.prisma.mealNotifyLog.create({
-            data: { userId: u.id, date, meal, merchantId: top.merchant.id },
-          });
-        } catch {
-          continue;
+        for (const u of users) {
+          if (Date.now() - startedAt > MAX_ROUND_MS) {
+            // 本轮时间用完，剩下的人还没有推送日志，下一轮（仍在饭点窗口内）会继续
+            this.logger.warn('饭点推送本轮处理时间用完，剩余用户下一轮继续');
+            break pages;
+          }
+          try {
+            if (await this.notifyUser(u.id, date, meal, now)) sent++;
+          } catch (err) {
+            // 单个人推荐或写入失败只跳过这个人
+            this.logger.warn(`用户 ${u.id} 饭点推送失败：${err instanceof Error ? err.message : String(err)}`);
+          }
         }
-
-        await this.notify.notify(u.id, {
-          title: `${MEAL_LABELS[meal]}推荐：${top.merchant.name}`,
-          body: `${top.reason}（${top.merchant.locationText} · 人均 ¥${top.merchant.priceAvg}）`,
-          link: '/food',
-          tag: `meal-${date}-${meal}`,
-        });
-        sent++;
+        if (users.length < PAGE_SIZE) break;
+        lastId = users[users.length - 1]!.id;
       }
       if (sent) this.logger.log(`已发出 ${sent} 条${MEAL_LABELS[meal]}推荐推送`);
     } catch (err) {
@@ -93,5 +94,29 @@ export class MealNotifyScheduler implements OnApplicationBootstrap, OnModuleDest
     }
 
     return sent;
+  }
+
+  private async notifyUser(userId: string, date: string, meal: MealType, now: Date): Promise<boolean> {
+    const rec = await this.recommend.recommendMeals(userId, { meal, now });
+    const top = rec.items[0];
+    if (!top) return false;
+    // 唯一去重日志和站内信在同一事务里写入：并发或重启时重复的直接跳过，失败时都不写、下一轮补发
+    const result = await this.notify.notifyOnce(
+      userId,
+      {
+        title: `${MEAL_LABELS[meal]}推荐：${top.merchant.name}`,
+        body: `${top.reason}（${top.merchant.locationText} · 人均 ¥${top.merchant.priceAvg}）`,
+        link: '/food',
+        tag: `meal-${date}-${meal}`,
+      },
+      async (tx) => {
+        const { count } = await tx.mealNotifyLog.createMany({
+          data: [{ userId, date, meal, merchantId: top.merchant.id }],
+          skipDuplicates: true,
+        });
+        return count > 0;
+      },
+    );
+    return result !== null;
   }
 }

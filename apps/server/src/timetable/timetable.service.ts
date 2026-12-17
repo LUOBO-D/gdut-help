@@ -124,6 +124,11 @@ export class TimetableService {
 
   async data(userId: string): Promise<TimetableData> {
     const semester = await this.ensureCurrentSemester();
+    return this.dataForSemester(userId, semester);
+  }
+
+  /** 只读：某个学期里这个人的课表。后台任务用它，避免扫描时顺带创建或修改全校学期 */
+  async dataForSemester(userId: string, semester: Semester): Promise<TimetableData> {
     const courses = await this.prisma.course.findMany({
       where: { userId, semesterId: semester.id },
       include: { slots: true },

@@ -14,7 +14,7 @@ const SHUTDOWN_GRACE_MS = 3000;
  *
  * 没有用 Redis + BullMQ 延时队列（原设计）：自用阶段只有一个实例、提醒量很小，
  * 扫数据库更简单，也天然覆盖了「服务停机期间错过的提醒在启动后补发」。
- * 每条提醒先用条件更新「抢占」再发送，多实例部署时也不会重复发送。
+ * 每条提醒用条件更新「抢占」，抢占和站内信在同一事务里提交，多实例部署时也不会重复发送。
  */
 @Injectable()
 export class ReminderScheduler implements OnApplicationBootstrap, OnModuleDestroy {
@@ -75,11 +75,6 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnModuleDestro
         take: BATCH,
       });
       for (const r of due) {
-        const claimed = await this.prisma.reminder.updateMany({
-          where: { id: r.id, status: 'pending' },
-          data: { status: 'sent', sentAt: now },
-        });
-        if (claimed.count === 0) continue;
         const late = Math.floor((now.getTime() - r.fireAt.getTime()) / 60_000);
         let freeHint: string | null = null;
         if (this.timetable && r.todo.dueAt && r.todo.dueAt > now) {
@@ -96,22 +91,21 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnModuleDestro
         const baseBody = reminderBody(r.todo.dueAt, now, late);
         const body = freeHint ? `${baseBody} · ${freeHint}` : baseBody;
         try {
-          await this.notify.notify(r.userId, {
-            title: r.todo.title,
-            body,
-            link: '/todo',
-            tag: `todo-${r.todoId}`,
-          });
-          sent++;
+          // 「pending → sent」和站内信在同一事务里提交：失败时两者都没写，下一轮自动重试；
+          // 推送、邮件在提交后发送，它们失败不会让这条提醒再写一遍站内信
+          const result = await this.notify.notifyOnce(
+            r.userId,
+            { title: r.todo.title, body, link: '/todo', tag: `todo-${r.todoId}` },
+            async (tx) => {
+              const claimed = await tx.reminder.updateMany({
+                where: { id: r.id, status: 'pending' },
+                data: { status: 'sent', sentAt: now },
+              });
+              return claimed.count > 0;
+            },
+          );
+          if (result) sent++;
         } catch (err) {
-          // 站内通知写入失败（数据库问题）时恢复为待发送，下一轮重试；回滚本身也做隔离保护
-          try {
-            await this.prisma.reminder.update({ where: { id: r.id }, data: { status: 'pending', sentAt: null } });
-          } catch (rollbackErr) {
-            this.logger.error(
-              `提醒 ${r.id} 状态回滚失败：${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`,
-            );
-          }
           this.logger.error(`提醒 ${r.id} 发送失败，将重试：${err instanceof Error ? err.message : String(err)}`);
         }
       }

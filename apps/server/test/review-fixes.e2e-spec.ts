@@ -1,14 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import type { AuthUser } from '../src/auth/auth.decorators.js';
 import { CourseSelectionService } from '../src/course-selection/course-selection.service.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { MerchantService } from '../src/merchant/merchant.service.js';
+import { PushService } from '../src/notify/push.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ReviewService } from '../src/review/review.service.js';
+import { ClassReminderScheduler } from '../src/timetable/class-reminder.scheduler.js';
 import { TimetableService } from '../src/timetable/timetable.service.js';
+import { ReminderScheduler } from '../src/todo/reminder.scheduler.js';
 import { UsersService } from '../src/users/users.service.js';
 
 /**
@@ -35,12 +39,17 @@ describe('Review fixes (real DB)', () => {
   let merchants: MerchantService;
   let timetable: TimetableService;
   let selection: CourseSelectionService;
+  let reminderScheduler: ReminderScheduler;
+  let classScheduler: ClassReminderScheduler;
+  const push = { sendToUser: vi.fn().mockResolvedValue({ sent: 0, failed: 0, removed: 0 }) };
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MailService)
       .useValue({ sendLoginCode: async () => {}, sendReminder: async () => true })
+      .overrideProvider(PushService)
+      .useValue(push)
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false });
     await app.init();
@@ -50,6 +59,8 @@ describe('Review fixes (real DB)', () => {
     merchants = app.get(MerchantService);
     timetable = app.get(TimetableService);
     selection = app.get(CourseSelectionService);
+    reminderScheduler = app.get(ReminderScheduler);
+    classScheduler = app.get(ClassReminderScheduler);
   });
 
   afterAll(async () => {
@@ -221,6 +232,61 @@ describe('Review fixes (real DB)', () => {
 
       expect(await selection.sync(u.id, { items: [item('新1', 1)] })).toEqual({ added: 1, total: 30 });
       expect(await selection.sync(u.id, { items: [item('新1', 1)] })).toEqual({ added: 0, total: 30 });
+    });
+  });
+
+  describe('03 / 05 提醒可恢复、去重，批处理遍历完整', () => {
+    const SEM_NAME = `E2E-03-${RUN_ID}`;
+    let previousCurrent: string[] = [];
+
+    beforeAll(async () => {
+      previousCurrent = (await prisma.semester.findMany({ where: { isCurrent: true }, select: { id: true } })).map((s) => s.id);
+    });
+
+    afterAll(async () => {
+      await prisma.semester.deleteMany({ where: { name: SEM_NAME } });
+      if (previousCurrent.length) {
+        await prisma.semester.updateMany({ where: { id: { in: previousCurrent } }, data: { isCurrent: true } });
+      }
+    });
+
+    it('a failing push channel does not cause a second in-app notification for the same todo reminder', async () => {
+      const u = await makeUser('u03');
+      const now = new Date();
+      const todo = await prisma.todo.create({ data: { userId: u.id, title: `交作业 ${RUN_ID}` } });
+      const reminder = await prisma.reminder.create({
+        data: { todoId: todo.id, userId: u.id, fireAt: new Date(now.getTime() - 60_000) },
+      });
+
+      push.sendToUser.mockRejectedValueOnce(new Error('subscription query failed'));
+      await reminderScheduler.tick(now);
+      await reminderScheduler.tick(new Date(now.getTime() + 15_000));
+
+      expect(await prisma.notification.count({ where: { userId: u.id } })).toBe(1);
+      expect((await prisma.reminder.findUniqueOrThrow({ where: { id: reminder.id } })).status).toBe('sent');
+    });
+
+    it('reaches every user with class reminders, past the old 200-user cap, exactly once', async () => {
+      const semester = await timetable.setCurrentSemester({ name: SEM_NAME, startDate: '2026-09-07', totalWeeks: 20 });
+      const count = 205;
+      const ids = Array.from({ length: count }, () => randomUUID());
+      await prisma.user.createMany({
+        data: ids.map((id, i) => ({ id, email: emailOf(`cls${i}`), nickname: `cls${i}`, campusId: 'hemc', classRemindMinutes: 15 })),
+      });
+      const courseIds = ids.map(() => randomUUID());
+      await prisma.course.createMany({
+        data: ids.map((userId, i) => ({ id: courseIds[i]!, userId, semesterId: semester.id, name: '高等数学', color: '#64b5f6' })),
+      });
+      await prisma.courseSlot.createMany({
+        data: courseIds.map((courseId) => ({ courseId, weekday: 1, periodStart: 1, periodEnd: 2, weeks: [1] })),
+      });
+
+      // 2026-09-07 周一第 1 节 08:30 上课，08:15 在提前 15 分钟的窗口内
+      await classScheduler.tick(new Date('2026-09-07T08:15:00+08:00'));
+      await classScheduler.tick(new Date('2026-09-07T08:18:00+08:00'));
+
+      expect(await prisma.notification.count({ where: { userId: { in: ids } } })).toBe(count);
+      expect(await prisma.classNotifyLog.count({ where: { userId: { in: ids } } })).toBe(count);
     });
   });
 });
