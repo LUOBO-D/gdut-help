@@ -71,6 +71,8 @@ model User {
   cetRecords            CetRecord[]
   selectionReminders    CourseSelectionReminder[]
   securityAuditLogs     SecurityAuditLog[]
+  gameSessions          GameSession[]
+  gameBests             GameBest[]
 
   @@map("users")
 }
@@ -902,4 +904,53 @@ model SecurityBan {
 
   @@index([expiresAt])
   @@map("security_bans")
+}
+
+// —— 课间小游戏排行榜 ——
+
+enum GameSessionStatus {
+  started
+  finished
+  rejected
+}
+
+/// 一局游戏：开局时由服务端发种子并记开始时间，交卷时按同一种子回放校验
+model GameSession {
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @map("user_id") @db.Uuid
+  /// merge / mines / 2048 / sudoku / schulte（见 packages/shared/src/games/leaderboard.ts）
+  game       String
+  /// session 类是服务端随机串，daily 类是北京日期
+  seed       String
+  /// 榜单周期：'d:2026-12-18' 或 'w:2026-12-14'
+  period     String
+  status     GameSessionStatus @default(started)
+  /// 服务端认定的成绩（分数或毫秒）
+  value      Int?
+  /// 被拒绝时的原因，方便排查
+  reason     String?
+  startedAt  DateTime          @default(now()) @map("started_at") @db.Timestamptz
+  finishedAt DateTime?         @map("finished_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, game, startedAt])
+  @@index([startedAt])
+  @@map("game_sessions")
+}
+
+/// 每人每个游戏每个周期的最好成绩，排行榜直接读这张表
+model GameBest {
+  userId     String   @map("user_id") @db.Uuid
+  game       String
+  period     String
+  value      Int
+  sessionId  String   @map("session_id") @db.Uuid
+  achievedAt DateTime @map("achieved_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, game, period])
+  @@index([game, period, value])
+  @@map("game_bests")
 }

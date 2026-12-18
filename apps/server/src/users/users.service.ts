@@ -103,6 +103,7 @@ export class UsersService {
       orderBy: { createdAt: 'desc' },
       take,
     });
+    const gameBests = await tx.gameBest.findMany({ where: { userId }, orderBy: { achievedAt: 'desc' }, take });
 
     const sections: Record<string, unknown[]> = {
       courses,
@@ -117,6 +118,7 @@ export class UsersService {
       secondClassRecords,
       courseReviews,
       mealFeedbacks,
+      gameRecords: gameBests,
     };
 
     return {
@@ -290,6 +292,12 @@ export class UsersService {
         meal: f.meal,
         action: f.action,
         date: f.date,
+      })),
+      gameRecords: gameBests.map((g) => ({
+        game: g.game,
+        period: g.period,
+        value: g.value,
+        achievedAt: g.achievedAt.toISOString(),
       })),
     };
   }

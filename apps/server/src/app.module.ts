@@ -10,6 +10,7 @@ import { CourseReviewModule } from './course-review/course-review.module.js';
 import { CourseSelectionModule } from './course-selection/course-selection.module.js';
 import { ExamModule } from './exam/exam.module.js';
 import { FitnessModule } from './fitness/fitness.module.js';
+import { GamesModule } from './games/games.module.js';
 import { GradeModule } from './grade/grade.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MailModule } from './mail/mail.module.js';
@@ -53,6 +54,7 @@ import { WeatherModule } from './weather/weather.module.js';
     MerchantModule,
     RecommendModule,
     ReviewModule,
+    GamesModule,
   ],
   controllers: [HealthController],
   // 限流守卫先于登录守卫执行，未登录的暴力请求也会被按真实客户端 IP 拦住
