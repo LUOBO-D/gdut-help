@@ -327,4 +327,11 @@ export interface UserDataExport {
     action: string;
     date: string;
   }[];
+  /** 课间小游戏各期最好成绩（分数或毫秒） */
+  gameRecords?: {
+    game: string;
+    period: string;
+    value: number;
+    achievedAt: string;
+  }[];
 }
