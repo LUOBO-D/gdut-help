@@ -196,30 +196,65 @@ export function resolveScenePalette(scene: Scene, phase: TimePhase): SceneStyle 
   return base;
 }
 
+/** 北京时间当天第几分钟 */
+export function beijingMinutes(ms: number): number {
+  return Math.floor((ms / 60_000 + 8 * 60) % (24 * 60));
+}
+
+function toBjMins(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime();
+  return Number.isNaN(ms) ? null : beijingMinutes(ms);
+}
+
+/** 当天四个时段的起点（北京时间当天第几分钟）：[清晨, 白天, 黄昏, 夜晚]。没有日出日落时按广州常见时间 */
+export function phaseBounds(sunriseIso?: string | null, sunsetIso?: string | null): [number, number, number, number] {
+  const sunrise = toBjMins(sunriseIso) ?? 6 * 60 + 20;
+  const sunset = toBjMins(sunsetIso) ?? 18 * 60 + 10;
+  return [sunrise - 35, sunrise + 60, sunset - 55, sunset + 30];
+}
+
+/** 当天第 minutes 分钟属于哪个时段 */
+export function phaseAt(minutes: number, bounds: readonly [number, number, number, number]): TimePhase {
+  const [dawn, day, dusk, night] = bounds;
+  if (minutes >= dawn && minutes < day) return 'dawn';
+  if (minutes >= day && minutes < dusk) return 'day';
+  if (minutes >= dusk && minutes < night) return 'dusk';
+  return 'night';
+}
+
 /** 推算北京时间当前所处时段（有日出日落时间时按真实天光，否则按广州四季常见昼夜切分） */
 export function resolveTimePhase(
   now: Date,
   sunriseIso?: string | null,
   sunsetIso?: string | null,
 ): TimePhase {
-  const bj = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-  const mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+  return phaseAt(beijingMinutes(now.getTime()), phaseBounds(sunriseIso, sunsetIso));
+}
 
-  const toBjMins = (iso: string | null | undefined): number | null => {
-    if (!iso) return null;
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return null;
-    const shifted = new Date(d.getTime() + 8 * 60 * 60 * 1000);
-    return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
-  };
+export interface AtmosphereChoice {
+  /** 还算数的天气场景；没有或太旧时为 null */
+  weatherScene: Scene | null;
+  /** 「我的」页面里的手动预览 */
+  sceneOverride: Scene | null;
+  timeOverride: TimePhase | null;
+}
 
-  const sunrise = toBjMins(sunriseIso) ?? 6 * 60 + 20;
-  const sunset = toBjMins(sunsetIso) ?? 18 * 60 + 10;
-
-  if (mins >= sunrise - 35 && mins < sunrise + 60) return 'dawn';
-  if (mins >= sunrise + 60 && mins < sunset - 55) return 'day';
-  if (mins >= sunset - 55 && mins < sunset + 30) return 'dusk';
-  return 'night';
+/**
+ * 某个时段实际显示的场景和时段：手动预览 > 天气 > 按昼夜的默认（夜里是夜空，其余是晴天）。
+ * 自动模式下校准晴夜冲突：天气是晴但已经入夜就显示夜空，天气是夜但天已亮就显示晴天。
+ */
+export function resolveAtmosphere(phase: TimePhase, choice: AtmosphereChoice): { scene: Scene; timePhase: TimePhase } {
+  const { weatherScene, sceneOverride, timeOverride } = choice;
+  const timePhase: TimePhase = timeOverride ?? (sceneOverride === 'night' ? 'night' : phase);
+  const fallback: Scene = phase === 'night' ? 'night' : 'sunny';
+  const raw = sceneOverride ?? weatherScene ?? fallback;
+  let scene: Scene = raw in SCENE_STYLES ? raw : fallback;
+  if (sceneOverride === null) {
+    if (scene === 'sunny' && timePhase === 'night') scene = 'night';
+    else if (scene === 'night' && timePhase !== 'night') scene = 'sunny';
+  }
+  return { scene, timePhase };
 }
 
 /** 没有天气数据时按北京时间选择场景：6 点到 18 点为晴，其余为夜。 */

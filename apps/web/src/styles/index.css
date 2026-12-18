@@ -174,7 +174,8 @@
   }
   body {
     @apply font-sans text-fg antialiased;
-    background: #14223b;
+    /* 开屏底色：public/boot.js 在第一帧前按当前时段和天气设好，和 App 画出来的天空一样 */
+    background: var(--boot-sky, #14223b);
     transition: color 0.8s ease;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;

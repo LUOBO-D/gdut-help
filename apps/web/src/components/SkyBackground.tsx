@@ -41,7 +41,8 @@ export function SkyBackground({ scene, timePhase }: { scene: Scene; timePhase: T
   const markWebglFailed = useQualityStore((s) => s.markWebglFailed);
   const idle = useAfterFirstPaint();
   const pageVisible = usePageVisible();
-  const show3D = idle && (quality === 'high' || quality === 'medium');
+  const wants3D = quality === 'high' || quality === 'medium';
+  const show3D = idle && wants3D;
 
   const [layers, setLayers] = useState<{ current: LayerSpec; under: LayerSpec | null }>({
     current: { scene, timePhase },
@@ -66,7 +67,8 @@ export function SkyBackground({ scene, timePhase }: { scene: Scene; timePhase: T
         transition={SCENE_FADE}
         onAnimationComplete={() => setLayers((l) => ({ ...l, under: null }))}
       >
-        <SkyLayer scene={layers.current.scene} timePhase={layers.current.timePhase} animateGlows={!show3D} />
+        {/* 3D 天空稍后会出现时，光斑一开始就不飘：不然 3D 一出来，光斑会从飘到一半的位置跳回原处 */}
+        <SkyLayer scene={layers.current.scene} timePhase={layers.current.timePhase} animateGlows={!wants3D} />
       </motion.div>
 
       {/* 非 3D 档位 / 3D 加载前依然呈现同步的轻量 CSS 雨雪动效 */}

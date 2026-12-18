@@ -28,7 +28,7 @@ import {
   type Scene,
   type TimePhase,
 } from '../../lib/scene';
-import { useScene } from '../../lib/use-scene';
+import { useSceneTarget } from '../../lib/use-scene';
 import { toast } from '../../lib/toast-store';
 import { useUi } from '../../lib/ui-store';
 import { pressable, spring } from '../../motion/presets';
@@ -222,7 +222,7 @@ function ScenePicker() {
   const timeOverride = useUi((s) => s.timeOverride);
   const setOverride = useUi((s) => s.setSceneOverride);
   const setTimeOverride = useUi((s) => s.setTimeOverride);
-  const active = useScene();
+  const active = useSceneTarget();
   const options: (Scene | null)[] = [null, ...SCENES];
   const timeOptions: (TimePhase | null)[] = [null, ...TIME_PHASES];
   const hasOverride = override !== null || timeOverride !== null;
