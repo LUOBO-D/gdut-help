@@ -77,6 +77,7 @@ export function TabBar() {
   const reduceMotion = useReducedMotion();
   const night = useHtmlTimePhase() === 'night';
   const activeIndex = TABS.findIndex((item) => isNavItemActive(item, pathname));
+  const onMap = pathname.startsWith('/map');
 
   const listRef = useRef<HTMLUListElement>(null);
   const orbRef = useRef<HTMLSpanElement>(null);
@@ -146,10 +147,18 @@ export function TabBar() {
         keyboardOpen ? 'pointer-events-none translate-y-[140%] opacity-0' : ''
       }`}
     >
+      {/* 内容滑到底栏下面之前先淡出，不会被底栏硬生生切断（地图页不画，免得盖住地图） */}
+      {!onMap && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-7 bottom-0 -z-10"
+          style={{ background: 'linear-gradient(to top, color-mix(in srgb, var(--sheet-solid) 92%, transparent) 45%, transparent)' }}
+        />
+      )}
       <div className="relative mx-auto max-w-md">
-        {/* 小太阳在玻璃后面，露出上半个；下半个透过磨砂发光 */}
+        {/* 小太阳在玻璃后面，只露出一点顶；其余透过磨砂发光 */}
         <span ref={orbRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-0 opacity-0">
-          <span ref={orbDotRef} className="dock-orb absolute -left-2 -top-[11px] block size-4 rounded-full" />
+          <span ref={orbDotRef} className="dock-orb absolute -left-2 -top-[7px] block size-4 rounded-full" />
         </span>
 
         <ul ref={listRef} className="dock-surface relative z-10 flex items-stretch rounded-[24px] p-1.5">

@@ -72,9 +72,15 @@ export function TodayHero({ schedule, now }: { schedule: TodaySchedule; now: Dat
       </div>
       {hourlyOpen && <HourlyStrip />}
 
-      <NowBlock schedule={schedule} now={now} />
+      <NowBlock schedule={schedule} />
       {schedule.empty !== 'import' && schedule.empty !== 'loading' && schedule.empty !== 'init' && (
-        <DayRail sessions={schedule.sessionsToday} now={now} sunset={weather?.today.sunset} />
+        // 大字写的是明天第一节时，天光轴也画明天（不画「现在」那条线），上下说的是同一天
+        <DayRail
+          sessions={schedule.spotlight?.isTomorrow ? schedule.sessionsTomorrow : schedule.sessionsToday}
+          now={now}
+          sunset={weather?.today.sunset}
+          tomorrow={Boolean(schedule.spotlight?.isTomorrow)}
+        />
       )}
     </div>
   );
@@ -142,7 +148,7 @@ function HourlyStrip() {
   );
 }
 
-function NowBlock({ schedule, now }: { schedule: TodaySchedule; now: Date }) {
+function NowBlock({ schedule }: { schedule: TodaySchedule }) {
   const { spotlight, empty } = schedule;
 
   if (!spotlight) {
@@ -213,9 +219,6 @@ function NowBlock({ schedule, now }: { schedule: TodaySchedule; now: Date }) {
           {s.location ? ` · ${s.location}` : ''}
         </span>
       </p>
-      {spotlight.isTomorrow && now.getHours() >= 18 && (
-        <p className="mt-1 text-caption text-fg-subtle">今天的课都上完了</p>
-      )}
     </section>
   );
 }

@@ -129,7 +129,7 @@ export function GpaPanel({
               <p className="flex items-center gap-1.5 text-caption font-semibold">
                 <Dot tone={viewSummary.meetsDegreeLine ? 'ok' : 'bad'} />
                 <span className={viewSummary.meetsDegreeLine ? 'text-fg' : 'text-danger'}>
-                  {viewSummary.meetsDegreeLine ? '达到 1.6 学位线' : '低于 1.6 学位线'}
+                  {viewSummary.meetsDegreeLine ? '已达学位要求（绩点 1.6）' : '未达学位要求（绩点 1.6）'}
                 </span>
               </p>
               <p className="mt-0.5 text-caption text-fg-muted">

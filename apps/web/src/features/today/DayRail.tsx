@@ -7,7 +7,18 @@ const hm = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:
  * 天光轴：把今天放在一根线上。课是线上的段，竖线是现在，日落后的那一截颜色更深。
  * 只读，点不了；完整的一天在「学业 → 课表」。
  */
-export function DayRail({ sessions, now, sunset }: { sessions: ClassSession[]; now: Date; sunset?: string | null }) {
+export function DayRail({
+  sessions,
+  now,
+  sunset,
+  tomorrow = false,
+}: {
+  sessions: ClassSession[];
+  now: Date;
+  sunset?: string | null;
+  /** 画的是明天：不画「现在」那条线，课都还没上 */
+  tomorrow?: boolean;
+}) {
   const first = sessions[0] ? minutesOf(new Date(sessions[0].start)) : 8 * 60;
   const last = sessions.length ? minutesOf(new Date(sessions[sessions.length - 1]!.end)) : 21 * 60;
   const from = Math.min(7 * 60, Math.floor((first - 30) / 60) * 60);
@@ -16,15 +27,16 @@ export function DayRail({ sessions, now, sunset }: { sessions: ClassSession[]; n
   const pct = (mins: number) => Math.min(100, Math.max(0, ((mins - from) / span) * 100));
 
   const nowMins = minutesOf(now);
-  const nowPct = nowMins >= from && nowMins <= to ? pct(nowMins) : null;
+  const nowPct = !tomorrow && nowMins >= from && nowMins <= to ? pct(nowMins) : null;
   const sunsetMins = sunset ? minutesOf(new Date(sunset)) : 18 * 60 + 10;
   const sunsetPct = pct(sunsetMins);
   const noonPct = pct(12 * 60);
   const showNoon = Math.abs(noonPct - sunsetPct) > 14;
 
+  const day = tomorrow ? '明天' : '今天';
   const summary = sessions.length
-    ? `今天 ${sessions.length} 节课，${formatHm(sessions[0]!.start)} 开始，${formatHm(sessions[sessions.length - 1]!.end)} 结束`
-    : '今天没有课';
+    ? `${day} ${sessions.length} 节课，${formatHm(sessions[0]!.start)} 开始，${formatHm(sessions[sessions.length - 1]!.end)} 结束`
+    : `${day}没有课`;
 
   return (
     <div className="mt-6" role="img" aria-label={summary}>
@@ -38,8 +50,8 @@ export function DayRail({ sessions, now, sunset }: { sessions: ClassSession[]; n
         {sessions.map((s) => {
           const start = new Date(s.start);
           const end = new Date(s.end);
-          const done = end <= now;
-          const ongoing = start <= now && now < end;
+          const done = !tomorrow && end <= now;
+          const ongoing = !tomorrow && start <= now && now < end;
           const left = pct(minutesOf(start));
           const width = Math.max(1.2, pct(minutesOf(end)) - left);
           const progress = ongoing ? ((now.getTime() - start.getTime()) / (end.getTime() - start.getTime())) * 100 : 0;
@@ -61,7 +73,10 @@ export function DayRail({ sessions, now, sunset }: { sessions: ClassSession[]; n
         )}
       </div>
       <div className="num relative mt-1.5 h-4 text-[10.5px] font-medium leading-4 text-fg-subtle">
-        <span className="absolute left-0">{hm(from)}</span>
+        <span className="absolute left-0">
+          {tomorrow && <span className="mr-1 font-semibold text-fg-muted">明天</span>}
+          {hm(from)}
+        </span>
         {showNoon && (
           <span className="absolute -translate-x-1/2" style={{ left: `${noonPct}%` }}>
             12:00

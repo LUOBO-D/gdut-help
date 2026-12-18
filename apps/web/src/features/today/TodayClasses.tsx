@@ -24,15 +24,18 @@ export function TodayClasses({ schedule, now }: { schedule: TodaySchedule; now: 
   const doneToday = sessionsToday.length > 0 && sessionsToday.every((s) => new Date(s.end) <= now);
 
   let title = '接下来';
+  let meta = '';
   let list: ClassSession[] = restToday;
   if (!restToday.length && (doneToday || sessionsToday.length === 0) && spotlight?.isTomorrow) {
     title = '明天';
     list = sessionsTomorrow.filter((s) => !sameSession(s, spotlight.session));
+    // 第一节已经在天空上大字写着了，这里列其余几节；数字写全天总数，免得和课表对不上
+    meta = `共 ${sessionsTomorrow.length} 节`;
   }
   if (!list.length) return null;
 
   return (
-    <Section title={title} meta={`${list.length} 节`} action={<SectionLink to="/study">课表</SectionLink>}>
+    <Section title={title} meta={meta || `${list.length} 节`} action={<SectionLink to="/study">课表</SectionLink>}>
       <ul className={ROW_LIST}>
         {list.map((s, i) => {
           const start = new Date(s.start);

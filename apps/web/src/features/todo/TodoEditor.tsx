@@ -229,28 +229,31 @@ function TodoForm({ todo, onDone }: { todo: Todo | null; onDone: () => void }) {
             </Button>
           </div>
         )}
-        <p className="mt-2 text-caption text-fg-subtle">到点会发站内通知，并按「我的 → 提醒设置」发送浏览器推送和邮件。已经过去的时间不会再提醒。</p>
+        <p className="mt-2 text-caption text-fg-subtle">到点会发站内通知，并按「我的 → 提醒与通知」发送浏览器推送和邮件。已经过去的时间不会再提醒。</p>
       </div>
 
       <Field label="备注（可选）">
         <textarea className="field min-h-20 resize-y" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       </Field>
 
-      {error && <p className="text-caption text-danger">{error}</p>}
-      <div className="flex gap-3 pt-1">
-        {todo && (
-          <Button
-            variant="ghost"
-            className="text-danger!"
-            loading={remove.isPending}
-            onClick={() => (confirmDelete ? remove.mutate(todo.id, { onSuccess: onDone }) : setConfirmDelete(true))}
-          >
-            {confirmDelete ? '确认删除' : '删除'}
+      {/* 操作区贴在弹层底部：表单再长，「保存」也一直看得见 */}
+      <div className="sticky bottom-0 -mx-5 -mb-5 border-t border-hairline bg-[var(--sheet-solid)] px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
+        {error && <p className="mb-2 text-caption text-danger">{error}</p>}
+        <div className="flex gap-3">
+          {todo && (
+            <Button
+              variant="ghost"
+              className="text-danger!"
+              loading={remove.isPending}
+              onClick={() => (confirmDelete ? remove.mutate(todo.id, { onSuccess: onDone }) : setConfirmDelete(true))}
+            >
+              {confirmDelete ? '确认删除' : '删除'}
+            </Button>
+          )}
+          <Button className="flex-1" loading={save.isPending} onClick={submit}>
+            保存
           </Button>
-        )}
-        <Button className="flex-1" loading={save.isPending} onClick={submit}>
-          保存
-        </Button>
+        </div>
       </div>
     </div>
   );

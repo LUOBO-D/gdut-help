@@ -17,7 +17,7 @@ export function TodayMealCard({ mealPriority = false }: { mealPriority?: boolean
     <Section
       title={`${MEAL_LABELS[meal]}推荐`}
       meta={mealPriority ? <span className="text-accent">饭点</span> : null}
-      action={<SectionLink to="/food">换一换</SectionLink>}
+      action={<SectionLink to="/food">更多</SectionLink>}
     >
       {rec.isPending && !rec.data ? (
         <SkeletonBlock className="h-24 w-full rounded-[20px]" />
