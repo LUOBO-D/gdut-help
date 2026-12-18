@@ -10,6 +10,7 @@ import { MerchantService } from '../src/merchant/merchant.service.js';
 import { PushService } from '../src/notify/push.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ReviewService } from '../src/review/review.service.js';
+import { SecurityAuditService } from '../src/security/security-audit.service.js';
 import { ClassReminderScheduler } from '../src/timetable/class-reminder.scheduler.js';
 import { TimetableService } from '../src/timetable/timetable.service.js';
 import { ReminderScheduler } from '../src/todo/reminder.scheduler.js';
@@ -174,12 +175,13 @@ describe('Review fixes (real DB)', () => {
     it('a failed personal import leaves the school semester unchanged', async () => {
       const u = await makeUser('u02');
       const before = await timetable.setCurrentSemester({ name: SEM_NAME, startDate: '2026-09-07', totalWeeks: 20 });
+      const auditLog = vi.spyOn(app.get(SecurityAuditService), 'log');
 
       await expect(
         timetable.importCourses(u.id, {
           courses: [course('k1'), course('k1')],
           removeMissing: false,
-          weekOneMonday: '2026-09-14',
+          weekOneMonday: '2026-08-31',
           semesterName: SEM_NAME,
         }),
       ).rejects.toMatchObject({ status: 400 });
@@ -188,15 +190,37 @@ describe('Review fixes (real DB)', () => {
       expect(after?.startDate).toBe('2026-09-07');
       expect(await prisma.course.count({ where: { semesterId: before.id } })).toBe(0);
 
-      // 合法的首次导入仍按教务开学日校准（保持原有体验）
+      // 合法的首次导入仍按教务开学日校准（保持原有体验），并留下审计记录
       const ok = await timetable.importCourses(u.id, {
         courses: [course('k1')],
         removeMissing: false,
-        weekOneMonday: '2026-09-14',
+        weekOneMonday: '2026-08-31',
         semesterName: SEM_NAME,
       });
       expect(ok.added).toBe(1);
-      expect((await timetable.currentSemester())?.startDate).toBe('2026-09-14');
+      expect((await timetable.currentSemester())?.startDate).toBe('2026-08-31');
+      expect(auditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'semester_auto_calibrated',
+          detail: expect.objectContaining({ userId: u.id, fromStartDate: '2026-09-07', toStartDate: '2026-08-31' }),
+        }),
+      );
+      auditLog.mockRestore();
+    });
+
+    it('ignores a start date that does not match the school calendar, but still imports', async () => {
+      const u = await makeUser('u02f');
+      const before = await timetable.setCurrentSemester({ name: `${SEM_NAME}-f`, startDate: '2026-08-31', totalWeeks: 20 });
+      const ok = await timetable.importCourses(u.id, {
+        courses: [course('kf')],
+        removeMissing: false,
+        weekOneMonday: '2026-10-19',
+        semesterName: `${SEM_NAME}-f`,
+      });
+      expect(ok.added).toBe(1);
+      const after = await timetable.currentSemester();
+      expect(after?.id).toBe(before.id);
+      expect(after?.startDate).toBe('2026-08-31');
     });
 
     it('keeps exactly one current semester under concurrent changes', async () => {

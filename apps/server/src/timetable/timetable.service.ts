@@ -29,6 +29,8 @@ import { AppException } from '../common/app.exception.js';
 import type { Course as CourseRow, CourseSlot, Prisma, Semester as SemesterRow } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ActiveDefenseService } from '../security/active-defense.service.js';
+import { SecurityAuditService } from '../security/security-audit.service.js';
+import { isPlausibleWeekOneMonday } from './semester-calibration.js';
 
 const SHARE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SHARE_TTL_MS = 7 * 24 * 3600_000;
@@ -99,6 +101,7 @@ export class TimetableService {
     private readonly prisma: PrismaService,
     @Optional() private readonly courseReviews?: CourseReviewService,
     @Optional() private readonly defense?: ActiveDefenseService,
+    @Optional() private readonly audit?: SecurityAuditService,
   ) {}
 
   async currentSemester(): Promise<Semester | null> {
@@ -186,21 +189,30 @@ export class TimetableService {
       keys.add(c.importKey);
     }
     const current = await this.ensureCurrentSemester();
+    // 在事务回调里赋值；用 as 声明，避免 TS 把它收窄成一直是 null
+    let calibrated = null as { from: Semester; to: Semester } | null;
     const result = await this.prisma.$transaction(async (tx) => {
       // 同一个人的导入排队执行，避免两次并发导入写出重复课程
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`timetable-import:${userId}`}))`;
       let semester = current;
       // 首次从教务系统导入时，若本学期尚未有任何课程且教务返回了真实开学周一日期，自动校准全校当前学期。
       // 校准和写课程在同一个事务里：后面任何一步失败，学期也一起回滚，不会只改了全校学期却没导入课程。
+      // 日期来自客户端、无法核实，只接受和校历开学日对得上的日期，对不上就不校准（课程照常导入）。
       if (data.weekOneMonday && data.weekOneMonday !== semester.startDate) {
         const totalCoursesInSemester = await tx.course.count({ where: { semesterId: semester.id } });
         if (totalCoursesInSemester === 0) {
-          const maxWeek = Math.max(semester.totalWeeks, ...data.courses.flatMap((c) => c.slots.flatMap((s) => s.weeks)));
-          semester = await applyCurrentSemester(tx, {
-            name: data.semesterName || semester.name,
-            startDate: data.weekOneMonday,
-            totalWeeks: Math.min(30, maxWeek),
-          });
+          if (isPlausibleWeekOneMonday(data.weekOneMonday)) {
+            const maxWeek = Math.max(semester.totalWeeks, ...data.courses.flatMap((c) => c.slots.flatMap((s) => s.weeks)));
+            const before = semester;
+            semester = await applyCurrentSemester(tx, {
+              name: data.semesterName || semester.name,
+              startDate: data.weekOneMonday,
+              totalWeeks: Math.min(30, maxWeek),
+            });
+            calibrated = { from: before, to: semester };
+          } else {
+            this.logger.warn(`忽略与校历不符的开学日期 ${data.weekOneMonday}（用户 ${userId}），当前学期保持 ${semester.startDate}`);
+          }
         }
       }
       const rows = await tx.course.findMany({ where: { userId, semesterId: semester.id }, include: { slots: true } });
@@ -245,6 +257,21 @@ export class TimetableService {
       if (removed.length) await tx.course.deleteMany({ where: { id: { in: removed.map((c) => c.id) }, userId } });
       return { added: diff.added.length, changed: diff.changed.length, removed: removed.length, unchanged: diff.unchanged };
     });
+
+    // 个人导入改动了全校学期：留一条审计记录（谁、从哪天改到哪天），管理员可在后台核对或改回
+    if (calibrated) {
+      this.audit?.log({
+        event: 'semester_auto_calibrated',
+        severity: 'warn',
+        path: '/api/v1/timetable/import',
+        detail: {
+          userId,
+          semesterName: calibrated.to.name,
+          fromStartDate: calibrated.from.startDate,
+          toStartDate: calibrated.to.startDate,
+        },
+      });
+    }
 
     // 课程已经提交；扩充全校公选/体育课目录属于附加工作，放到后台做，失败只记日志，不影响本次导入的结果
     this.absorbElectivesInBackground(userId, data.courses);
