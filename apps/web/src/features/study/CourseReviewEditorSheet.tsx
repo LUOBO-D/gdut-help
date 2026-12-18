@@ -24,6 +24,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
+import { Switch } from '../../components/Switch';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { keys, useGrades, useTimetable } from '../../lib/queries';
@@ -224,11 +225,11 @@ function CourseReviewForm({
   return (
     <form onSubmit={onSubmit} className="space-y-4 pb-2">
       {lockedCourse ? (
-        <div className="surface-subtle rounded-2xl px-3.5 py-2.5">
-          <p className="text-sm font-semibold">
-            {lockedCourse.courseName} · <span className="text-accent">{lockedCourse.teacherName}</span>
+        <div className="border-b border-hairline pb-3">
+          <p className="text-headline">
+            {lockedCourse.courseName} <span className="font-normal text-fg-muted">· {lockedCourse.teacherName}</span>
           </p>
-          <p className="mt-0.5 text-xs text-fg-muted">
+          <p className="mt-0.5 text-caption text-fg-muted">
             {SHARED_COURSE_CATEGORY_LABELS[lockedCourse.category]}
             {lockedCourse.subCategory ? ` · ${lockedCourse.subCategory}` : ''}
             {lockedCourse.credits ? ` · ${lockedCourse.credits} 学分` : ''}
@@ -238,7 +239,7 @@ function CourseReviewForm({
         <>
           {myElectivePicks.length > 0 && (
             <div>
-              <p className="mb-1.5 text-xs font-medium text-fg-muted">从我的公选/体育课快捷填入</p>
+              <p className="mb-1.5 text-callout text-fg-muted">从我的公选 / 体育课填入</p>
               <div className="flex flex-wrap gap-1.5">
                 {myElectivePicks.map((item) => (
                   <button
@@ -251,7 +252,7 @@ function CourseReviewForm({
                       setCategory(item.category);
                       setSubCategory(item.subCategory ?? '');
                     }}
-                    className="surface-subtle surface-subtle-hover rounded-full px-2.5 py-1 text-xs text-fg"
+                    className="h-9 rounded-full bg-group px-3.5 text-caption text-fg transition-colors hover:bg-[var(--group-bg-hover)]"
                   >
                     {item.courseName}
                     {item.teacherName ? ` (${item.teacherName})` : ''}
@@ -263,7 +264,7 @@ function CourseReviewForm({
 
           {/* 严格两分类：公共选修课 / 体育选课 */}
           <div>
-            <p className="mb-1.5 text-sm text-fg-muted">选修课分类</p>
+            <p className="mb-1.5 text-callout text-fg-muted">选修课分类</p>
             <div className="grid grid-cols-2 gap-2">
               {SHARED_COURSE_CATEGORIES.map((cat) => (
                 <button
@@ -273,8 +274,8 @@ function CourseReviewForm({
                     setCategory(cat);
                     setSubCategory('');
                   }}
-                  className={`rounded-2xl py-2.5 text-sm font-semibold transition-colors ${
-                    category === cat ? 'bg-accent text-accent-fg shadow-sm' : 'surface-subtle text-fg-muted'
+                  className={`h-11 rounded-2xl text-callout transition-colors ${
+                    category === cat ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
                   }`}
                 >
                   {SHARED_COURSE_CATEGORY_LABELS[cat]}
@@ -305,15 +306,15 @@ function CourseReviewForm({
           </div>
 
           <div>
-            <p className="mb-1.5 text-sm text-fg-muted">细分模块（可选）</p>
+            <p className="mb-1.5 text-callout text-fg-muted">细分模块（可选）</p>
             <div className="flex flex-wrap gap-1.5">
               {subOptions.map((sub) => (
                 <button
                   key={sub}
                   type="button"
                   onClick={() => setSubCategory(subCategory === sub ? '' : sub)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    subCategory === sub ? 'bg-accent text-accent-fg' : 'surface-subtle text-fg-muted'
+                  className={`h-9 rounded-full px-3.5 text-caption transition-colors ${
+                    subCategory === sub ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
                   }`}
                 >
                   {sub}
@@ -334,7 +335,7 @@ function CourseReviewForm({
             </Field>
             <Field label="学分（可选）">
               <input
-                className="field"
+                className="field num"
                 type="number"
                 step="0.5"
                 min={0.5}
@@ -358,7 +359,7 @@ function CourseReviewForm({
       )}
 
       {/* 四维打分 */}
-      <div className="surface-subtle space-y-2.5 rounded-2xl p-3.5">
+      <div className="space-y-3 rounded-2xl bg-group p-4">
         <ScoreRow label="综合推荐" value={scoreOverall} onChange={setScoreOverall} />
         <ScoreRow label="给分友好" hint="5=给分极高" value={scoreGrading} onChange={setScoreGrading} />
         <ScoreRow label="任务轻松" hint="5=作业少不卷" value={scoreWorkload} onChange={setScoreWorkload} />
@@ -367,15 +368,15 @@ function CourseReviewForm({
 
       {/* 考勤点名 + 考核方式 */}
       <div>
-        <p className="mb-1.5 text-sm text-fg-muted">点名考勤情况</p>
+        <p className="mb-1.5 text-callout text-fg-muted">点名考勤情况</p>
         <div className="grid grid-cols-3 gap-1.5">
           {COURSE_ATTENDANCE_LEVELS.map((lvl) => (
             <button
               key={lvl}
               type="button"
               onClick={() => setAttendance(lvl)}
-              className={`rounded-xl py-2 text-xs font-medium transition-colors ${
-                attendance === lvl ? 'bg-accent text-accent-fg shadow-sm' : 'surface-subtle text-fg-muted'
+              className={`h-10 rounded-xl text-caption transition-colors ${
+                attendance === lvl ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
               }`}
             >
               {COURSE_ATTENDANCE_LABELS[lvl]}
@@ -385,15 +386,15 @@ function CourseReviewForm({
       </div>
 
       <div>
-        <p className="mb-1.5 text-sm text-fg-muted">主要考核方式</p>
+        <p className="mb-1.5 text-callout text-fg-muted">主要考核方式</p>
         <div className="flex flex-wrap gap-1.5">
           {COURSE_EXAM_FORMATS.map((fmt) => (
             <button
               key={fmt}
               type="button"
               onClick={() => setExamFormat(fmt)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                examFormat === fmt ? 'bg-accent text-accent-fg shadow-sm' : 'surface-subtle text-fg-muted'
+              className={`h-9 rounded-full px-3.5 text-caption transition-colors ${
+                examFormat === fmt ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
               }`}
             >
               {COURSE_EXAM_FORMAT_LABELS[fmt]}
@@ -404,7 +405,7 @@ function CourseReviewForm({
 
       {/* 高频选课标签 */}
       <div>
-        <p className="mb-1.5 text-sm text-fg-muted">选课标签（可选，最多 6 个）</p>
+        <p className="mb-1.5 text-callout text-fg-muted">选课标签（可选，最多 6 个）</p>
         <div className="flex flex-wrap gap-1.5">
           {COURSE_REVIEW_PRESET_TAGS.map((t) => {
             const picked = tags.includes(t);
@@ -413,8 +414,8 @@ function CourseReviewForm({
                 key={t}
                 type="button"
                 onClick={() => toggleTag(t)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                  picked ? 'bg-accent text-accent-fg' : 'surface-subtle text-fg-muted hover:text-fg'
+                className={`h-9 rounded-full px-3.5 text-caption transition-colors ${
+                  picked ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
                 }`}
               >
                 {t}
@@ -440,20 +441,17 @@ function CourseReviewForm({
           rows={4}
           maxLength={600}
           placeholder="说说给分范围、作业量、点名方式、期末考核或体能要求，帮广工同学们选好课…"
-          className="surface-subtle w-full rounded-2xl p-3 text-sm outline-none placeholder:text-fg-muted/70"
+          className="field w-full resize-y py-3 text-body"
           required
         />
       </Field>
 
-      <label className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl px-1 text-xs text-fg-muted">
-        <span>匿名发布（对外显示为「广工同学」，自己仍可修改或删除）</span>
-        <input
-          type="checkbox"
-          checked={anonymous}
-          onChange={(e) => setAnonymous(e.target.checked)}
-          className="size-4 accent-[var(--accent)]"
-        />
-      </label>
+      <Switch
+        label="匿名发布"
+        description="对外显示为「广工同学」，自己仍可修改或删除"
+        checked={anonymous}
+        onChange={setAnonymous}
+      />
 
       <div className="flex gap-2 pt-1">
         <Button type="submit" className="flex-1" loading={saveMutation.isPending}>
@@ -481,8 +479,8 @@ function ScoreRow({
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
-        <span className="text-xs font-semibold">{label}</span>
-        {hint && <span className="ml-1.5 text-[10px] text-fg-muted">{hint}</span>}
+        <span className="text-callout font-medium">{label}</span>
+        {hint && <span className="ml-1.5 text-micro text-fg-muted">{hint}</span>}
       </div>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((n) => (
@@ -490,8 +488,10 @@ function ScoreRow({
             key={n}
             type="button"
             onClick={() => onChange(n)}
-            className={`grid size-7 place-items-center rounded-full font-num text-xs font-semibold transition-colors ${
-              n <= value ? 'bg-accent text-accent-fg' : 'bg-current/10 text-fg-muted'
+            aria-label={`${label} ${n} 分`}
+            aria-pressed={n === value}
+            className={`num grid size-8 place-items-center rounded-full text-caption font-semibold transition-colors ${
+              n <= value ? 'bg-fg text-fg-inverse' : 'bg-group text-fg-muted'
             }`}
           >
             {n}

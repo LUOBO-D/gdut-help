@@ -9,13 +9,14 @@ import {
 } from '@gduthelp/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
+import { ContentSheet } from '../../components/ContentSheet';
 import { Field } from '../../components/Field';
-import { GlassCard } from '../../components/GlassCard';
 import { Sheet } from '../../components/Sheet';
-import { ArrowLeftIcon, MailIcon, MapIcon } from '../../components/icons';
+import { TextTabs } from '../../components/TextTabs';
+import { ChevronLeftIcon, ChevronRightIcon, MailIcon, MapIcon } from '../../components/icons';
 import { api, ApiError, saveSession } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import {
@@ -183,211 +184,169 @@ export function LoginPage() {
 
   const isMainTab = mode === 'password' || mode === 'code';
 
+  const heading =
+    mode === 'password'
+      ? { title: '欢迎回来', deck: domainHint }
+      : mode === 'code'
+        ? codeStep
+          ? { title: '输入验证码', deck: `已发送到 ${email}` }
+          : { title: '验证码登录', deck: `首次验证会自动注册账号 · ${domainHint}` }
+        : mode === 'register'
+          ? {
+              title: '注册并设密码',
+              deck: codeStep ? `验证码已发送到 ${email}` : `验证邮箱并设置密码，以后不用收邮件直接登录 · ${domainHint}`,
+            }
+          : { title: '重置密码', deck: codeStep ? `验证码已发送到 ${email}` : '通过邮箱验证码重置密码，并自动退出其他设备' };
+
+  const emailField = (placeholder: string) => (
+    <label className="relative block">
+      <span className="sr-only">邮箱</span>
+      <MailIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted" />
+      <input
+        className="field pl-11"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        placeholder={placeholder}
+        value={email}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setError(null);
+        }}
+        autoFocus
+      />
+    </label>
+  );
+
+  const passwordField = (autoComplete: string, placeholder: string) => (
+    <div className="relative">
+      <input
+        className="field pr-16"
+        type={showPassword ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setError(null);
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => setShowPassword((v) => !v)}
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1.5 text-caption font-medium text-fg-muted hover:text-fg"
+      >
+        {showPassword ? '隐藏' : '显示'}
+      </button>
+    </div>
+  );
+
+  const inviteField = (placeholder: string) => (
+    <input
+      className="field"
+      type="text"
+      placeholder={placeholder}
+      aria-label="校园邀请码"
+      value={inviteCode}
+      onChange={(e) => {
+        setInviteCode(e.target.value);
+        setError(null);
+      }}
+    />
+  );
+
   return (
-    <div className="grid min-h-dvh place-items-center px-5 py-10">
-      <div className="w-full max-w-sm">
-        <motion.div
-          className="mb-8 text-center"
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring.snappy}
-        >
-          <h1 className="text-4xl font-bold tracking-tight">YouHelp</h1>
-          <p className="mt-2 text-fg-muted">广工校园生活助手</p>
-        </motion.div>
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-[max(env(safe-area-inset-top),16px)] xl:justify-center xl:py-12">
+      <header className="flex min-h-10 items-center">
+        <p className="text-label text-fg-muted">YouHelp · 广工校园生活助手</p>
+      </header>
 
-        <GlassCard
-          variant="thick"
-          className="overflow-hidden p-6"
-          initial={{ opacity: 0, y: 24, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ ...spring.snappy, delay: 0.05 }}
-          layout
-        >
-          {isMainTab && !codeStep && (
-            <div className="surface-subtle mb-5 grid grid-cols-2 rounded-full p-1" role="tablist" aria-label="登录方式">
-              {(
-                [
-                  { id: 'password', label: '密码登录' },
-                  { id: 'code', label: '验证码登录' },
-                ] as const
-              ).map((tab) => {
-                const active = mode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => switchMode(tab.id)}
-                    className={`relative rounded-full py-1.5 text-sm font-medium transition-colors ${
-                      active ? 'text-accent-fg' : 'text-fg-muted'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="login-mode-pill"
-                        transition={spring.snappy}
-                        className="absolute inset-0 rounded-full bg-accent"
-                      />
-                    )}
-                    <span className="relative">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      {/* 天空上：大标题 + 一句说明（随登录方式变化） */}
+      <div className="flex flex-1 flex-col justify-end pb-1 pt-12 xl:flex-none xl:pt-8">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`${mode}-${codeStep}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+          >
+            <h1 className="text-[40px] font-bold leading-[46px] tracking-[-0.03em] text-balance">{heading.title}</h1>
+            <p className="mt-2 max-w-sm break-all text-callout text-fg-muted">{heading.deck}</p>
+          </motion.div>
+        </AnimatePresence>
+      </div>
 
-          <AnimatePresence mode="wait" initial={false}>
-            {mode === 'password' && (
-              <motion.form
-                key="password"
-                onSubmit={submitPasswordLogin}
-                className="space-y-4"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={spring.snappy}
-                noValidate
-              >
-                <div>
-                  <h2 className="text-xl font-semibold">欢迎回来</h2>
-                  <p className="mt-1 text-xs text-fg-muted">{domainHint}</p>
-                </div>
+      <ContentSheet className="mb-0! min-h-0! pb-[max(env(safe-area-inset-bottom),24px)]! xl:pb-7!">
+        {isMainTab && !codeStep ? (
+          <TextTabs
+            items={[
+              { id: 'password', label: '密码登录' },
+              { id: 'code', label: '验证码登录' },
+            ]}
+            value={mode as 'password' | 'code'}
+            onChange={(id) => switchMode(id)}
+            layoutId="login-mode-tab"
+            label="登录方式"
+            className="mb-5"
+          />
+        ) : (
+          <button
+            type="button"
+            className="-ml-2 mb-4 inline-flex items-center gap-0.5 rounded-lg py-1.5 pr-2 text-callout font-medium text-fg-muted transition-colors hover:text-fg"
+            onClick={() => {
+              if (mode === 'code') {
+                setCodeStep(false);
+                setError(null);
+              } else if (codeStep) setCodeStep(false);
+              else switchMode('password');
+            }}
+            aria-label={mode === 'code' ? '返回修改邮箱' : '返回'}
+          >
+            <ChevronLeftIcon size={18} />
+            {mode === 'code' || codeStep ? '换个邮箱' : '返回登录'}
+          </button>
+        )}
 
-                <label className="relative block">
-                  <span className="sr-only">邮箱</span>
-                  <MailIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted" />
-                  <input
-                    className="field pl-11"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="邮箱地址"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setError(null);
-                    }}
-                    autoFocus
-                  />
-                </label>
-
-                <div className="relative">
-                  <input
-                    className="field pr-14"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    placeholder="登录密码"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setError(null);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 px-1 text-xs text-fg-muted hover:text-fg"
-                  >
-                    {showPassword ? '隐藏' : '显示'}
-                  </button>
-                </div>
-
+        <AnimatePresence mode="wait" initial={false}>
+          {mode === 'password' && (
+            <FormMotion key="password">
+              <form onSubmit={submitPasswordLogin} className="space-y-3.5" noValidate>
+                {emailField('邮箱地址')}
+                {passwordField('current-password', '登录密码')}
                 <ErrorText message={error} />
-
-                <Button type="submit" className="w-full" loading={passwordLogin.isPending}>
+                <Button type="submit" className="mt-1 w-full" loading={passwordLogin.isPending}>
                   登录
                 </Button>
-
-                <div className="flex items-center justify-between pt-1 text-xs text-fg-muted">
-                  <button type="button" className="text-accent hover:underline" onClick={() => switchMode('register')}>
+                <div className="flex items-center justify-between pt-1">
+                  <button type="button" className="py-1.5 text-callout font-medium text-accent hover:opacity-80" onClick={() => switchMode('register')}>
                     新同学注册 / 设密码
                   </button>
-                  <button type="button" className="hover:text-fg hover:underline" onClick={() => switchMode('reset')}>
+                  <button type="button" className="py-1.5 text-callout text-fg-muted hover:text-fg" onClick={() => switchMode('reset')}>
                     忘记密码？
                   </button>
                 </div>
-              </motion.form>
-            )}
+              </form>
+            </FormMotion>
+          )}
 
-            {mode === 'code' && !codeStep && (
-              <motion.form
-                key="code-email"
-                onSubmit={requestEmailCode}
-                className="space-y-4"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={spring.snappy}
-                noValidate
-              >
-                <div>
-                  <h2 className="text-xl font-semibold">邮箱验证码登录</h2>
-                  <p className="mt-1 text-xs text-fg-muted">首次验证会自动注册账号 · {domainHint}</p>
-                </div>
-                <label className="relative block">
-                  <span className="sr-only">邮箱</span>
-                  <MailIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted" />
-                  <input
-                    className="field pl-11"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="你的邮箱"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setError(null);
-                    }}
-                    autoFocus
-                  />
-                </label>
-                {authConfig?.inviteRequired && (
-                  <input
-                    className="field"
-                    type="text"
-                    placeholder="校园邀请码（新用户必填，老用户可留空）"
-                    value={inviteCode}
-                    onChange={(e) => {
-                      setInviteCode(e.target.value);
-                      setError(null);
-                    }}
-                  />
-                )}
+          {mode === 'code' && !codeStep && (
+            <FormMotion key="code-email">
+              <form onSubmit={requestEmailCode} className="space-y-3.5" noValidate>
+                {emailField('你的邮箱')}
+                {authConfig?.inviteRequired && inviteField('校园邀请码（新用户必填，老用户可留空）')}
                 <ErrorText message={error} />
-                <Button type="submit" className="w-full" loading={sendCode.isPending}>
-                  获取 6 位验证码
+                <Button type="submit" className="mt-1 w-full" loading={sendCode.isPending}>
+                  获取 <span className="num">{EMAIL_CODE_LENGTH}</span> 位验证码
                 </Button>
-              </motion.form>
-            )}
+              </form>
+            </FormMotion>
+          )}
 
-            {mode === 'code' && codeStep && (
-              <motion.div
-                key="code-verify"
-                className="space-y-5"
-                initial={{ opacity: 0, x: 24 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 24 }}
-                transition={spring.snappy}
-              >
-                <div className="flex items-start gap-2">
-                  <button
-                    type="button"
-                    className="-ml-2 rounded-full p-2 text-fg-muted"
-                    onClick={() => {
-                      setCodeStep(false);
-                      setError(null);
-                    }}
-                    aria-label="返回修改邮箱"
-                  >
-                    <ArrowLeftIcon size={20} />
-                  </button>
-                  <div>
-                    <h2 className="text-xl font-semibold">输入验证码</h2>
-                    <p className="mt-1 break-all text-sm text-fg-muted">已发送到 {email}</p>
-                  </div>
-                </div>
+          {mode === 'code' && codeStep && (
+            <FormMotion key="code-verify">
+              <div className="space-y-4">
                 <CodeInput value={code} onChange={changeQuickCode} disabled={codeLogin.isPending} invalid={!!error} />
                 <ErrorText message={error} />
                 <Button
@@ -397,162 +356,107 @@ export function LoginPage() {
                   loading={sendCode.isPending}
                   onClick={() => requestEmailCode()}
                 >
-                  {cooldown > 0 ? `${cooldown} 秒后可重新发送` : '重新发送验证码'}
+                  {cooldown > 0 ? <span className="num">{cooldown} 秒后可重新发送</span> : '重新发送验证码'}
                 </Button>
-              </motion.div>
-            )}
+              </div>
+            </FormMotion>
+          )}
 
-            {(mode === 'register' || mode === 'reset') && (
-              <motion.div
-                key={`${mode}-${codeStep ? 'verify' : 'email'}`}
-                className="space-y-4"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={spring.snappy}
-              >
-                <div className="flex items-start gap-2">
-                  <button
-                    type="button"
-                    className="-ml-2 rounded-full p-2 text-fg-muted"
-                    onClick={() => (codeStep ? setCodeStep(false) : switchMode('password'))}
-                    aria-label="返回"
-                  >
-                    <ArrowLeftIcon size={20} />
-                  </button>
-                  <div>
-                    <h2 className="text-xl font-semibold">
-                      {mode === 'register' ? '邮箱注册并设密码' : '重置登录密码'}
-                    </h2>
-                    <p className="mt-1 text-xs text-fg-muted">
-                      {codeStep
-                        ? `验证码已发送到 ${email}`
-                        : mode === 'register'
-                          ? `验证邮箱并设置密码，以后免收邮件直接登 · ${domainHint}`
-                          : '通过邮箱验证码重置密码，并自动退出其他设备'}
-                    </p>
-                  </div>
-                </div>
+          {(mode === 'register' || mode === 'reset') && !codeStep && (
+            <FormMotion key={`${mode}-email`}>
+              <form onSubmit={requestEmailCode} className="space-y-3.5" noValidate>
+                {emailField('你的邮箱')}
+                {mode === 'register' && authConfig?.inviteRequired && inviteField('校园邀请码（新用户必填）')}
+                <ErrorText message={error} />
+                <Button type="submit" className="mt-1 w-full" loading={sendCode.isPending}>
+                  发送验证码
+                </Button>
+              </form>
+            </FormMotion>
+          )}
 
-                {!codeStep ? (
-                  <form onSubmit={requestEmailCode} className="space-y-4" noValidate>
-                    <label className="relative block">
-                      <span className="sr-only">邮箱</span>
-                      <MailIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted" />
-                      <input
-                        className="field pl-11"
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        placeholder="你的邮箱"
-                        value={email}
-                        onChange={(e) => {
-                          setEmail(e.target.value);
-                          setError(null);
-                        }}
-                        autoFocus
-                      />
-                    </label>
-                    {mode === 'register' && authConfig?.inviteRequired && (
-                      <input
-                        className="field"
-                        type="text"
-                        placeholder="校园邀请码（新用户必填）"
-                        value={inviteCode}
-                        onChange={(e) => {
-                          setInviteCode(e.target.value);
-                          setError(null);
-                        }}
-                      />
-                    )}
-                    <ErrorText message={error} />
-                    <Button type="submit" className="w-full" loading={sendCode.isPending}>
-                      发送验证码
-                    </Button>
-                  </form>
-                ) : (
-                  <form onSubmit={submitRegisterOrReset} className="space-y-3.5" noValidate>
-                    <CodeInput value={code} onChange={(v) => { setCode(v); setError(null); }} invalid={!!error} />
-                    {mode === 'register' && (
-                      <input
-                        className="field"
-                        type="text"
-                        maxLength={20}
-                        placeholder="昵称（可选，如：大学城干饭王）"
-                        value={nickname}
-                        onChange={(e) => setNickname(e.target.value)}
-                      />
-                    )}
-                    <div className="relative">
-                      <input
-                        className="field pr-14"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder={mode === 'register' ? '设置登录密码（至少 8 位）' : '输入新密码（至少 8 位）'}
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value);
-                          setError(null);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 px-1 text-xs text-fg-muted hover:text-fg"
-                      >
-                        {showPassword ? '隐藏' : '显示'}
-                      </button>
-                    </div>
-                    <ErrorText message={error} />
-                    <Button
-                      type="submit"
-                      className="w-full"
-                      loading={registerMutation.isPending || resetMutation.isPending}
-                    >
-                      {mode === 'register' ? '完成注册并登录' : '确认重置密码'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="w-full"
-                      disabled={cooldown > 0}
-                      loading={sendCode.isPending}
-                      onClick={() => requestEmailCode()}
-                    >
-                      {cooldown > 0 ? `${cooldown} 秒后可重新发送` : '重新发送验证码'}
-                    </Button>
-                  </form>
+          {(mode === 'register' || mode === 'reset') && codeStep && (
+            <FormMotion key={`${mode}-verify`}>
+              <form onSubmit={submitRegisterOrReset} className="space-y-3.5" noValidate>
+                <CodeInput
+                  value={code}
+                  onChange={(v) => {
+                    setCode(v);
+                    setError(null);
+                  }}
+                  invalid={!!error}
+                />
+                {mode === 'register' && (
+                  <input
+                    className="field"
+                    type="text"
+                    maxLength={20}
+                    placeholder="昵称（可选，如：大学城干饭王）"
+                    aria-label="昵称"
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                  />
                 )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </GlassCard>
+                {passwordField('new-password', mode === 'register' ? '设置登录密码（至少 8 位）' : '输入新密码（至少 8 位）')}
+                <ErrorText message={error} />
+                <Button type="submit" className="mt-1 w-full" loading={registerMutation.isPending || resetMutation.isPending}>
+                  {mode === 'register' ? '完成注册并登录' : '确认重置密码'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  disabled={cooldown > 0}
+                  loading={sendCode.isPending}
+                  onClick={() => requestEmailCode()}
+                >
+                  {cooldown > 0 ? <span className="num">{cooldown} 秒后可重新发送</span> : '重新发送验证码'}
+                </Button>
+              </form>
+            </FormMotion>
+          )}
+        </AnimatePresence>
 
-        <div className="mt-4">
+        <div className="mt-7 border-t border-hairline">
           <Link
             to="/map"
             state={{ fromLogin: true }}
-            className="glass flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-fg transition-transform active:scale-[0.98]"
+            className="flex min-h-14 items-center gap-3 py-3 transition-opacity active:opacity-60"
           >
-            <MapIcon size={17} className="text-accent" />
-            <span>先逛逛广工大学城 3D 校园地图（免登录）</span>
+            <MapIcon size={19} className="shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body">先逛逛大学城 3D 校园地图</span>
+              <span className="block text-caption text-fg-muted">免登录</span>
+            </span>
+            <ChevronRightIcon size={16} className="shrink-0 text-fg-subtle" />
           </Link>
-        </div>
-
-        {isNative ? (
-          <NativeServerSettings />
-        ) : (
-          <div className="mt-4 text-center">
+          {isNative ? (
+            <NativeServerSettings />
+          ) : (
             <Link
               to="/official"
-              className="text-xs text-fg-muted underline-offset-4 transition-colors hover:text-fg hover:underline"
+              className="flex min-h-12 items-center border-t border-hairline py-3 text-caption text-fg-muted transition-colors hover:text-fg"
             >
               返回 YouHelp 官网 · 下载 Android 客户端
             </Link>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </ContentSheet>
     </div>
+  );
+}
+
+/** 表单切换：轻轻横移淡入，只动 transform / opacity */
+function FormMotion({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 16 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -16 }}
+      transition={spring.snappy}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -610,23 +514,23 @@ function NativeServerSettings() {
 
   return (
     <>
-      <div className="mt-4 text-center">
-        <button
-          type="button"
-          onClick={openSheet}
-          className="text-xs text-fg-muted underline-offset-4 hover:text-fg hover:underline"
-        >
-          服务器地址{currentOrigin ? ` · ${currentOrigin.replace(/^https?:\/\//, '')}` : '（未配置）'}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={openSheet}
+        className="flex min-h-12 w-full items-center gap-2 border-t border-hairline py-3 text-left text-caption text-fg-muted transition-colors hover:text-fg"
+      >
+        <span className="shrink-0">服务器地址</span>
+        <span className="num min-w-0 flex-1 truncate text-right">
+          {currentOrigin ? currentOrigin.replace(/^https?:\/\//, '') : '未配置'}
+        </span>
+        <ChevronRightIcon size={15} className="shrink-0 text-fg-subtle" />
+      </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="服务器地址设置">
         <form onSubmit={save} className="space-y-4 pb-2">
-          <p className="text-xs leading-relaxed text-fg-muted">
-            换用新的临时公网隧道或迁移到云服务器时，在这里粘贴新地址即可直接连接，无需重新安装 APK。
-          </p>
+          <p className="text-caption text-fg-muted">换用新的临时公网隧道或迁移到云服务器时，在这里粘贴新地址即可直接连接，无需重新安装 APK。</p>
           <Field label="后端地址（不含 /api/v1）">
             <input
-              className="field font-mono text-xs"
+              className="field num text-callout"
               type="url"
               placeholder="https://xxxx.trycloudflare.com"
               value={draft}
@@ -636,28 +540,32 @@ function NativeServerSettings() {
               }}
             />
           </Field>
-          {hint && <p className="text-xs text-fg-muted">{hint}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="ghost" className="h-10 text-xs" loading={testing} onClick={() => void testConnection(draft)}>
-              测试连通性
-            </Button>
+          {hint && <p className="text-caption text-fg-muted">{hint}</p>}
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              disabled={testing}
+              onClick={() => void testConnection(draft)}
+              className="py-1.5 text-callout font-medium text-fg-muted hover:text-fg disabled:opacity-45"
+            >
+              {testing ? '测试中…' : '测试连通性'}
+            </button>
             {DEFAULT_API_ORIGIN && draft !== DEFAULT_API_ORIGIN && (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                className="h-10 text-xs"
+                className="py-1.5 text-callout font-medium text-fg-muted hover:text-fg"
                 onClick={() => {
                   setDraft(DEFAULT_API_ORIGIN);
                   setHint(null);
                 }}
               >
                 恢复默认
-              </Button>
+              </button>
             )}
-            <Button type="submit" className="h-10 flex-1 text-xs">
-              保存并使用
-            </Button>
           </div>
+          <Button type="submit" className="w-full">
+            保存并使用
+          </Button>
         </form>
       </Sheet>
     </>
@@ -670,10 +578,10 @@ function ErrorText({ message }: { message: string | null }) {
       {message && (
         <motion.p
           role="alert"
-          className="text-sm font-medium text-danger"
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
+          className="text-callout font-medium text-danger"
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0 }}
         >
           {message}
         </motion.p>

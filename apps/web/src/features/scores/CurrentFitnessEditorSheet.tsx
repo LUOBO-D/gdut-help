@@ -17,12 +17,13 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { Switch } from '../../components/Switch';
 import { api, ApiError } from '../../lib/api';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { InkChip } from './score-ui';
 
 function parseOptFloat(raw: string): number | null {
   const s = raw.trim();
@@ -188,38 +189,40 @@ function CurrentFitnessForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-2">
       {/* 实时试算预览 */}
-      <div className="surface-subtle flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div>
-          <p className="text-xs text-fg-muted">
-            {academicYear} 实时国家标准试算（{FITNESS_GRADE_LABELS[gradeYear]} · {FITNESS_GENDER_LABELS[gender]}）
+      <div className="flex items-end justify-between gap-3 border-b border-hairline pb-3">
+        <div className="min-w-0">
+          <p className="text-caption text-fg-muted">
+            国家标准实时试算 · {FITNESS_GRADE_LABELS[gradeYear]} · {FITNESS_GENDER_LABELS[gender]}
           </p>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="font-num text-2xl font-bold text-accent tabular-nums">
+            <span className="num text-[40px] font-[250] leading-[44px] tracking-[-0.04em]">
               {liveEval.completedCount > 0 || exempt ? liveEval.totalScore.toFixed(1) : '--'}
             </span>
-            <span className="text-xs font-medium text-fg-muted">
+            <span className="text-callout font-semibold">
               {FITNESS_LEVEL_LABELS[liveEval.level]}
-              {liveEval.bonusScore > 0 ? ` · +${liveEval.bonusScore} 附加` : ''}
+              {liveEval.bonusScore > 0 && (
+                <span className="num ml-1 text-caption font-medium text-fg-muted">+{liveEval.bonusScore} 附加</span>
+              )}
             </span>
           </div>
         </div>
-        <div className="text-right text-xs text-fg-muted tabular-nums">
+        <div className="num shrink-0 pb-1 text-right text-caption text-fg-muted">
           <p>已填 {liveEval.completedCount}/7 项</p>
           {liveEval.bmi !== null && <p className="mt-0.5">BMI {liveEval.bmi.toFixed(1)}</p>}
         </div>
       </div>
 
       {/* 快捷粘贴填充（校外/公众号兜底） */}
-      <details className="text-xs">
-        <summary className="cursor-pointer font-medium text-fg-muted">从公众号或网页快速粘贴填充</summary>
+      <details className="text-caption">
+        <summary className="cursor-pointer text-callout text-fg-muted">从公众号或网页粘贴填充</summary>
         <div className="mt-2 space-y-2">
           <textarea
-            className="field min-h-20 resize-y py-2 font-mono text-xs"
+            className="field min-h-20 resize-y py-2 text-caption"
             placeholder="粘贴「广东工业大学体育学院」公众号或体测网页的本学年成绩文字…"
             value={pasteBox}
             onChange={(e) => setPasteBox(e.target.value)}
           />
-          <Button type="button" variant="ghost" className="h-8 px-3 text-xs" onClick={applyPastedText}>
+          <Button type="button" variant="ghost" className="h-10 px-4 text-callout" onClick={applyPastedText}>
             智能识别填充到下方
           </Button>
         </div>
@@ -230,23 +233,18 @@ function CurrentFitnessForm({
         <Field label="当前年级">
           <div className="flex flex-wrap gap-1.5">
             {FITNESS_GRADE_YEARS.map((g) => (
-              <Chip key={g} active={gradeYear === g} onClick={() => setGradeYear(g)} className="px-2.5 text-xs">
+              <InkChip key={g} active={gradeYear === g} onClick={() => setGradeYear(g)} className="px-3">
                 {FITNESS_GRADE_LABELS[g]}
-              </Chip>
+              </InkChip>
             ))}
           </div>
         </Field>
         <Field label="性别标准">
           <div className="flex gap-1.5">
             {FITNESS_GENDERS.map((g) => (
-              <Chip
-                key={g}
-                active={gender === g}
-                onClick={() => setGender(g)}
-                className="flex-1 justify-center text-xs"
-              >
+              <InkChip key={g} active={gender === g} onClick={() => setGender(g)} className="flex-1">
                 {FITNESS_GENDER_LABELS[g]}
-              </Chip>
+              </InkChip>
             ))}
           </div>
         </Field>
@@ -263,7 +261,7 @@ function CurrentFitnessForm({
         <div className="grid grid-cols-2 gap-3">
           <Field label="身高（cm）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="decimal"
               step="0.1"
@@ -274,7 +272,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label="体重（kg）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="decimal"
               step="0.1"
@@ -285,7 +283,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label="肺活量（mL）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="numeric"
               placeholder={gender === 'male' ? '4500' : '3100'}
@@ -295,7 +293,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label="50米跑（秒）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="decimal"
               step="0.1"
@@ -306,7 +304,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label="坐位体前屈（cm）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="decimal"
               step="0.1"
@@ -317,7 +315,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label="立定跳远（cm）">
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="numeric"
               placeholder={gender === 'male' ? '245' : '180'}
@@ -327,7 +325,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label={strengthLabel}>
             <input
-              className="field font-num"
+              className="field num"
               type="number"
               inputMode="numeric"
               placeholder={gender === 'male' ? '14' : '45'}
@@ -337,7 +335,7 @@ function CurrentFitnessForm({
           </Field>
           <Field label={enduranceLabel}>
             <input
-              className="field font-num"
+              className="field num"
               placeholder={gender === 'male' ? `3'45"` : `3'48"`}
               value={enduranceText}
               onChange={(e) => {
@@ -346,7 +344,7 @@ function CurrentFitnessForm({
               }}
             />
             {enduranceText.trim() && (
-              <p className={`mt-1 text-[11px] ${enduranceInvalid ? 'text-danger' : 'text-fg-muted'}`}>
+              <p className={`mt-1 text-caption ${enduranceInvalid ? 'text-danger' : 'text-fg-muted'}`}>
                 {enduranceInvalid ? `支持 3'45" / 3:45 / 225` : `已识别：${formatRunTime(parsedEnduranceSec!)}`}
               </p>
             )}
@@ -354,7 +352,7 @@ function CurrentFitnessForm({
         </div>
       )}
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-callout text-danger">{error}</p>}
 
       <Button type="submit" className="w-full" loading={save.isPending}>
         保存本学年体测成绩

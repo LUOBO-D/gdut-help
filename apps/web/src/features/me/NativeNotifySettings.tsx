@@ -1,10 +1,10 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Todo } from '@gduthelp/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Button } from '../../components/Button';
+import { useCallback, useEffect, useState } from 'react';
 import { CHANNEL_ID, syncLocalReminders, TEST_NOTIFICATION_ID } from '../../lib/local-reminders';
 import { keys } from '../../lib/queries';
+import { SettingsRow, StatusDot } from './settings-ui';
 
 interface Status {
   /** 通知权限（安卓 13 起需要单独授权） */
@@ -24,7 +24,7 @@ async function readStatus(): Promise<Status> {
   return { display, exact: exact_alarm, pending: notifications.length };
 }
 
-/** App 里的提醒设置：检查通知和准点权限，引导去系统设置打开 */
+/** App 里的提醒设置：检查通知和准点权限，引导去系统设置打开（几行细线行，放在「提醒与通知」列表里） */
 export function NativeNotifySettings() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<Status | null>(null);
@@ -79,51 +79,68 @@ export function NativeNotifySettings() {
     await refresh();
   };
 
-  if (!status) return <p className="py-3 text-sm text-fg-muted">检测中…</p>;
+  if (!status) return <li className="py-3 text-callout text-fg-muted">检测中…</li>;
   const displayOk = status.display === 'granted';
   const exactOk = status.exact === 'granted';
 
   return (
-    <div className="space-y-3 py-3 text-sm">
-      <Row label="通知权限" ok={displayOk} text={displayOk ? '已允许' : '未允许，提醒不会弹出'}>
-        {!displayOk && (
-          <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => void requestDisplay()}>
-            去允许
-          </Button>
-        )}
-      </Row>
-      <Row label="闹钟和提醒" ok={exactOk} text={exactOk ? '已允许，提醒准点弹出' : '未允许，提醒可能延后几分钟'}>
-        {!exactOk && (
-          <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => void openExact()}>
-            去设置
-          </Button>
-        )}
-      </Row>
-      <p className="text-fg-muted">
-        已写入手机的提醒：{status.pending} 条（未来 7 天内）。提醒存在手机里，电脑关机、手机断网也会准时弹出。
-        在电脑上新建的待办，要打开一次 App 才会写进手机。
-      </p>
-      <p className="text-fg-muted">
-        一加 / OPPO 手机还需要：设置 → 应用 → YouHelp → 耗电管理，选「允许后台行为」，并打开「自启动」，否则重启手机后提醒可能失效。
-        通知 → 待办提醒里打开「横幅通知」「锁屏通知」「响铃」，否则提醒只会安静地出现在通知栏里。
-      </p>
-      <Button variant="ghost" className="w-full" disabled={!displayOk} onClick={() => void test()}>
-        1 分钟后弹一条测试通知
-      </Button>
-      {testAt && <p className="text-fg-muted">已安排在 {testAt.toLocaleTimeString('zh-CN', { hour12: false })} 弹出，可以先锁屏等待。</p>}
-    </div>
-  );
-}
-
-function Row({ label, ok, text, children }: { label: string; ok: boolean; text: string; children?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className={`size-2 shrink-0 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{label}</p>
-        <p className="text-fg-muted">{text}</p>
-      </div>
-      {children}
-    </div>
+    <>
+      <SettingsRow
+        title={
+          <span className="inline-flex items-center gap-2">
+            <StatusDot tone={displayOk ? 'ok' : 'warn'} />
+            通知权限
+          </span>
+        }
+        description={displayOk ? '已允许' : '未允许，提醒不会弹出'}
+        value={displayOk ? undefined : '去允许'}
+        action
+        onClick={displayOk ? undefined : () => void requestDisplay()}
+      />
+      <SettingsRow
+        title={
+          <span className="inline-flex items-center gap-2">
+            <StatusDot tone={exactOk ? 'ok' : 'warn'} />
+            闹钟和提醒
+          </span>
+        }
+        description={exactOk ? '已允许，提醒准点弹出' : '未允许，提醒可能延后几分钟'}
+        value={exactOk ? undefined : '去设置'}
+        action
+        onClick={exactOk ? undefined : () => void openExact()}
+      />
+      <li className="py-3">
+        <p className="text-body">
+          已写入手机 <span className="num font-semibold">{status.pending}</span> 条
+          <span className="text-caption text-fg-muted"> · 未来 7 天</span>
+        </p>
+        <p className="mt-0.5 text-caption text-fg-muted">
+          提醒存在手机里，电脑关机、手机断网也会准时弹出。在电脑上新建的待办，要打开一次 App 才会写进手机。
+        </p>
+        <details className="group mt-2">
+          <summary className="cursor-pointer list-none text-caption font-medium text-accent">一加 / OPPO 手机提醒不准？</summary>
+          <p className="mt-1.5 text-caption text-fg-muted">
+            设置 → 应用 → YouHelp → 耗电管理，选「允许后台行为」，并打开「自启动」，否则重启手机后提醒可能失效。
+            通知 → 待办提醒里打开「横幅通知」「锁屏通知」「响铃」，否则提醒只会安静地出现在通知栏里。
+          </p>
+        </details>
+      </li>
+      <SettingsRow
+        title="1 分钟后弹一条测试通知"
+        description={
+          testAt ? (
+            <>
+              已安排在 <span className="num">{testAt.toLocaleTimeString('zh-CN', { hour12: false })}</span> 弹出，可以先锁屏等待
+            </>
+          ) : (
+            '可以锁屏、划掉后台来验证'
+          )
+        }
+        value="发送"
+        action
+        disabled={!displayOk}
+        onClick={() => void test()}
+      />
+    </>
   );
 }

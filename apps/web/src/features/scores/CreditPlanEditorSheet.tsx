@@ -80,14 +80,14 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
   return (
     <form onSubmit={onSubmit} className="space-y-4 pb-2">
       <div>
-        <p className="mb-2 text-xs font-medium text-fg-muted">广工大类培养方案一键预设</p>
+        <p className="mb-2 text-callout text-fg-muted">广工大类培养方案预设</p>
         <div className="flex flex-wrap gap-1.5">
           {GDUT_CREDIT_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => applyPreset(p.id)}
-              className="surface-subtle surface-subtle-hover rounded-full px-3 py-1.5 text-xs font-medium text-fg"
+              className="h-9 rounded-full bg-group px-3.5 text-caption font-medium text-fg transition-colors hover:bg-[var(--group-bg-hover)]"
             >
               {p.label}
             </button>
@@ -107,7 +107,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
 
       <Field label="毕业总学分要求">
         <input
-          className="field"
+          className="field num"
           type="number"
           step="0.5"
           min={30}
@@ -121,7 +121,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
       <div className="grid grid-cols-2 gap-3">
         <Field label="通识必修">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0}
@@ -132,7 +132,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
         </Field>
         <Field label="学科与专业必修">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0}
@@ -143,7 +143,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
         </Field>
         <Field label="专业选修">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0}
@@ -154,7 +154,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
         </Field>
         <Field label="通识选修（公选）">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0}
@@ -165,7 +165,7 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
         </Field>
         <Field label="集中实践环节">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0}
@@ -174,9 +174,12 @@ function CreditPlanForm({ plan, onClose }: { plan: CreditPlan; onClose: () => vo
             onChange={(e) => setPractice(e.target.value)}
           />
         </Field>
-        <div className="surface-subtle flex flex-col justify-center rounded-2xl px-3.5 py-2">
-          <span className="text-[11px] text-fg-muted">五项合计</span>
-          <span className="font-num text-base font-bold tabular-nums">{Math.round(sumModules * 10) / 10} 分</span>
+        <div className="flex flex-col justify-end pb-1">
+          <span className="text-caption text-fg-muted">五项合计</span>
+          <span className="num text-title font-semibold">
+            {Math.round(sumModules * 10) / 10}
+            <span className="ml-1 text-caption font-normal text-fg-muted">分</span>
+          </span>
         </div>
       </div>
 

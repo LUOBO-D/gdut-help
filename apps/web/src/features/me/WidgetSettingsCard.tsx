@@ -1,8 +1,7 @@
-import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
-import { Switch } from '../../components/Switch';
+import { ROW_LIST } from '../../components/ContentSheet';
+import { Sheet } from '../../components/Sheet';
+import { Segmented } from '../../components/TextTabs';
 import { useAuth } from '../../lib/auth-store';
 import { isNative } from '../../lib/platform';
 import { useExams, useTimetable, useTodos, useWeather } from '../../lib/queries';
@@ -27,7 +26,13 @@ import {
   type WidgetToggleKey,
   type WidgetType,
 } from '../../lib/widget-bridge';
-import { spring } from '../../motion/presets';
+import { OptionGroup, RowBlock, SettingsRow, SheetHeading, TextButton, ToggleRow } from './settings-ui';
+
+const PIN_OPTIONS: { type: WidgetType; label: string; description: string }[] = [
+  { type: 'strip', label: '4×1 横条', description: '一行下节课和教室' },
+  { type: 'next_class', label: '2×2 教室', description: '下节课、教室号与时间' },
+  { type: 'dashboard', label: '4×2 看板', description: '下节课 + 后续排课、考试和待办' },
+];
 
 const MODULE_TOGGLES: { key: WidgetToggleKey; label: string; description: string }[] = [
   { key: 'showNextClass', label: '下节课与教室', description: '突出显示当前/下一节课程名、教室号与倒计时' },
@@ -295,70 +300,32 @@ export function WidgetSettingsCard() {
     Boolean(preview.extraLine);
 
   const visibleUpcoming = activePreviewSize === 'large' ? preview.secondary.slice(0, 4) : preview.secondary.slice(0, 2);
+  const [open, setOpen] = useState(false);
 
   return (
-    <GlassCard className="space-y-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[15px] font-semibold">安卓桌面小组件</h3>
-            {isNative && widgetStatus && (
-              <span className="surface-subtle rounded-full px-2 py-0.5 text-[11px] text-fg-muted">
-                桌面已添加 {widgetStatus.pinnedCount} 个
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-fg-muted">
-            支持自定义底图、透明度、主题与配色；桌面长按拖大可自动展开为 4×4 全日课表
-          </p>
-        </div>
-      </div>
+    <>
+      <SettingsRow
+        title="安卓桌面小组件"
+        description="底图、透明度、主题与配色；桌面上长按拖大可展开成 4×4 全天课表"
+        value={isNative && widgetStatus ? <span className="num">已添加 {widgetStatus.pinnedCount} 个</span> : undefined}
+        onClick={() => setOpen(true)}
+      />
 
-      {/* 尺寸预览切换 + 智能推荐角标 */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-fg-muted">
-            智能推荐：<strong className="text-fg">{recommended.label}</strong> · {recommended.reason}
-          </span>
-          {manualPreviewSize && (
-            <button
-              type="button"
-              onClick={() => setManualPreviewSize(null)}
-              className="shrink-0 font-medium text-accent hover:underline"
-            >
-              恢复跟随推荐
-            </button>
-          )}
-        </div>
-
-        <div className="glass-thin grid grid-cols-4 gap-1 rounded-xl p-1 text-xs" role="tablist" aria-label="预览尺寸">
-          {SIZE_TABS.map((tab) => {
-            const active = activePreviewSize === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setManualPreviewSize(tab.value)}
-                className={`relative rounded-lg py-1.5 ${active ? 'font-semibold' : 'text-fg-muted'}`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="widget-size-pill"
-                    transition={spring.snappy}
-                    className="absolute inset-0 rounded-lg bg-white/35"
-                  />
-                )}
-                <span className="relative">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <Sheet open={open} onClose={() => setOpen(false)} title="桌面小组件">
+        <div className="space-y-7 pb-3">
+          {/* 预览：尺寸切换 + 实时卡片 */}
+          <section className="space-y-3">
+            <Segmented
+              items={SIZE_TABS.map((t) => ({ id: t.value, label: <span className="num">{t.label}</span> }))}
+              value={activePreviewSize}
+              onChange={(v) => setManualPreviewSize(v)}
+              layoutId="widget-size-pill"
+              label="预览尺寸"
+              stretch
+            />
 
       {/* 棋盘格透视衬底 + 实时卡片预览 */}
-      <div className="relative overflow-hidden rounded-2xl border border-current/10 bg-[linear-gradient(135deg,#334155_0%,#0f172a_50%,#1e1b4b_100%)] p-3">
+      <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#334155_0%,#0f172a_50%,#1e1b4b_100%)] p-3">
         <div
           className={`relative overflow-hidden rounded-[20px] border transition-all ${
             isLight ? 'border-slate-900/15 text-slate-900' : 'border-white/20 text-slate-50'
@@ -396,7 +363,7 @@ export function WidgetSettingsCard() {
                 </span>
                 <span className="min-w-0 flex-1 truncate font-bold">{preview.primary.courseName}</span>
                 <span className={`shrink-0 font-bold ${accentTextClass}`}>{preview.primary.location || '未填教室'}</span>
-                <span className={`shrink-0 font-num text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                <span className={`shrink-0 num text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                   {preview.primary.timeRange}
                 </span>
                 {preview.weatherText && (
@@ -423,7 +390,7 @@ export function WidgetSettingsCard() {
                 </div>
                 <p className="line-clamp-2 text-sm font-bold">{preview.primary.courseName}</p>
                 <p className={`truncate text-base font-bold ${accentTextClass}`}>{preview.primary.location || '未填教室'}</p>
-                <p className={`font-num text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                <p className={`num text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                   {preview.primary.isTomorrow ? `明日 ${preview.primary.timeRange}` : preview.primary.timeRange}
                 </p>
                 {preview.extraLine && (
@@ -460,7 +427,7 @@ export function WidgetSettingsCard() {
                             {preview.primary.isTomorrow ? '明日首节' : '下节课'}
                           </span>
                           {activePreviewSize === 'large' && (
-                            <span className={`font-num text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                            <span className={`num text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                               {preview.primary.timeRange}
                             </span>
                           )}
@@ -470,7 +437,7 @@ export function WidgetSettingsCard() {
                           {preview.primary.location || '未填教室'}
                         </p>
                         {activePreviewSize !== 'large' && (
-                          <p className={`font-num text-[11px] tabular-nums ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          <p className={`num text-[11px] tabular-nums ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                             {preview.primary.isTomorrow ? `明日 ${preview.primary.timeRange}` : preview.primary.timeRange}
                           </p>
                         )}
@@ -511,229 +478,159 @@ export function WidgetSettingsCard() {
           </div>
         </div>
       </div>
-
-      {/* 外观定制：主题 + 底图 + 双透明度 + 强调色 + 字号 */}
-      <div className="space-y-3">
-        <div>
-          <p className="mb-1.5 text-xs font-medium text-fg-muted">卡片主题底色</p>
-          <div className="glass-thin grid grid-cols-4 gap-1 rounded-xl p-1 text-xs" role="radiogroup" aria-label="小组件主题">
-            {THEME_OPTIONS.map((t) => {
-              const active = theme === t.value;
-              return (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setTheme(t.value)}
-                  className={`relative rounded-lg py-1.5 ${active ? 'font-semibold' : 'text-fg-muted'}`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="widget-theme-pill"
-                      transition={spring.snappy}
-                      className="absolute inset-0 rounded-lg bg-white/35"
-                    />
-                  )}
-                  <span className="relative">{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 自定义卡片底图与双透明度调节 */}
-        <div className="surface-subtle space-y-3 rounded-2xl p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold">自定义卡片底图</p>
-              <p className="text-[11px] text-fg-muted">无需相册权限，裁剪压缩存本机私有目录</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => void handleSelectBgFile(e)}
-              />
-              <Button
-                variant="ghost"
-                className="h-8 px-3 text-xs"
-                loading={savingBg}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {bgPreviewUrl ? '更换图片' : '选一张底图'}
-              </Button>
-              {bgPreviewUrl && (
-                <button
-                  type="button"
-                  disabled={savingBg}
-                  onClick={() => void handleClearBg()}
-                  className="text-xs font-medium text-danger hover:underline"
-                >
-                  清除
-                </button>
+            <div className="flex items-center justify-between gap-3 text-caption text-fg-muted">
+              <span className="min-w-0">
+                推荐 <span className="num font-medium text-fg">{recommended.label}</span> · {recommended.reason}
+              </span>
+              {manualPreviewSize && (
+                <TextButton tone="accent" className="shrink-0 text-caption" onClick={() => setManualPreviewSize(null)}>
+                  跟随推荐
+                </TextButton>
               )}
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-2">
-            {bgPreviewUrl && (
-              <label className="block space-y-1">
-                <div className="flex justify-between text-[11px] text-fg-muted">
-                  <span>底图不透明度</span>
-                  <span className="font-num tabular-nums">{imageOpacity}%</span>
+          {/* 外观：主题、强调色、字号、底图与透明度 */}
+          <section>
+            <SheetHeading>外观</SheetHeading>
+            <ul className={ROW_LIST}>
+              <RowBlock title="卡片底色">
+                <OptionGroup label="小组件主题" layoutId="widget-theme-pill" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+              </RowBlock>
+              <RowBlock
+                title="教室号强调色"
+                aside={<span className="text-caption text-fg-muted">{accentSpec.label}</span>}
+              >
+                <div className="flex items-center gap-3" role="radiogroup" aria-label="教室号强调色">
+                  {ACCENT_OPTIONS.map((a) => {
+                    const selected = accent === a.value;
+                    return (
+                      <button
+                        key={a.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={a.label}
+                        title={a.label}
+                        onClick={() => setAccent(a.value)}
+                        className={`grid size-9 place-items-center rounded-full transition-shadow ${selected ? 'ring-2 ring-fg' : ''}`}
+                      >
+                        <span className={`size-6 rounded-full ${a.swatch}`} />
+                      </button>
+                    );
+                  })}
                 </div>
+              </RowBlock>
+              <RowBlock title="文字大小">
+                <OptionGroup label="文字大小" layoutId="widget-font-pill" value={fontSize} options={FONT_OPTIONS} onChange={setFontSize} />
+              </RowBlock>
+              <SettingsRow
+                title="自定义底图"
+                description="不需要相册权限，压缩后存在本机私有目录"
+                value={savingBg ? undefined : bgPreviewUrl ? '更换' : '选一张'}
+                action
+                loading={savingBg}
+                onClick={() => fileInputRef.current?.click()}
+              />
+              {bgPreviewUrl && (
+                <RowBlock
+                  title="底图不透明度"
+                  aside={<span className="num text-callout text-fg-muted">{imageOpacity}%</span>}
+                >
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={imageOpacity}
+                    aria-label="底图不透明度"
+                    onChange={(e) => setImageOpacity(Number(e.target.value))}
+                    className="w-full accent-fg"
+                  />
+                </RowBlock>
+              )}
+              <RowBlock title="底色不透明度" aside={<span className="num text-callout text-fg-muted">{bgOpacity}%</span>}>
                 <input
                   type="range"
                   min={0}
                   max={100}
-                  value={imageOpacity}
-                  onChange={(e) => setImageOpacity(Number(e.target.value))}
-                  className="w-full accent-sky-500"
+                  value={bgOpacity}
+                  aria-label="卡片底色不透明度"
+                  onChange={(e) => setBgOpacity(Number(e.target.value))}
+                  className="w-full accent-fg"
                 />
-              </label>
-            )}
+              </RowBlock>
+              {bgPreviewUrl && (
+                <SettingsRow title="清除底图" description="恢复纯色 / 透明底" danger noChevron disabled={savingBg} onClick={() => void handleClearBg()} />
+              )}
+            </ul>
+            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleSelectBgFile(e)} />
+          </section>
 
-            <label className="block space-y-1">
-              <div className="flex justify-between text-[11px] text-fg-muted">
-                <span>卡片底色不透明度</span>
-                <span className="font-num tabular-nums">{bgOpacity}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={bgOpacity}
-                onChange={(e) => setBgOpacity(Number(e.target.value))}
-                className="w-full accent-sky-500"
-              />
-            </label>
-          </div>
+          {/* 展示内容 */}
+          <section>
+            <SheetHeading>显示内容</SheetHeading>
+            <ul className={ROW_LIST}>
+              {MODULE_TOGGLES.map((item) => (
+                <ToggleRow
+                  key={item.key}
+                  checked={prefs[item.key]}
+                  title={item.label}
+                  description={item.description}
+                  onChange={(checked) => setToggle(item.key, checked)}
+                />
+              ))}
+              {showCustomNote && (
+                <li className="py-3">
+                  <label className="block">
+                    <span className="mb-1.5 flex justify-between text-caption text-fg-muted">
+                      <span>便签文案</span>
+                      <span className="num">{customNote.length}/40</span>
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={customNote}
+                      onChange={(e) => setCustomNote(e.target.value)}
+                      placeholder="例如：早八带好校园卡 · 冲刺四六级"
+                      className="field text-body"
+                    />
+                  </label>
+                </li>
+              )}
+            </ul>
+          </section>
+
+          {/* 添加到手机桌面 */}
+          <section>
+            <SheetHeading>添加到桌面</SheetHeading>
+            <ul className={ROW_LIST}>
+              {PIN_OPTIONS.map((p) => (
+                <SettingsRow
+                  key={p.type}
+                  title={<span className="num">{p.label}</span>}
+                  description={p.description}
+                  value="添加"
+                  action
+                  loading={pinning === p.type}
+                  onClick={() => void handlePin(p.type)}
+                />
+              ))}
+            </ul>
+            <details className="mt-2">
+              <summary className="cursor-pointer list-none py-1 text-caption font-medium text-accent">一加 / 小米 / vivo 点了没反应？</summary>
+              <p className="mt-1 text-caption text-fg-muted">
+                部分系统默认禁止 App 内一键弹窗，可以直接在手机桌面<span className="font-medium text-fg">长按空白处 → 卡片/小组件 → 底部传统微件 → YouHelp</span>
+                拖出；放到桌面后长按边框可拉成 4×4 全天课表。
+              </p>
+              {isNative && (
+                <TextButton tone="accent" className="mt-1 text-caption" onClick={() => void openNativeAppSettings()}>
+                  去应用权限页开启「创建桌面快捷方式」
+                </TextButton>
+              )}
+            </details>
+          </section>
         </div>
-
-        {/* 强调色 & 字号 */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-fg-muted">教室号强调色</p>
-            <div className="flex items-center gap-2">
-              {ACCENT_OPTIONS.map((a) => {
-                const selected = accent === a.value;
-                return (
-                  <button
-                    key={a.value}
-                    type="button"
-                    aria-label={a.label}
-                    title={a.label}
-                    onClick={() => setAccent(a.value)}
-                    className={`size-6 rounded-full ${a.swatch} transition-transform ${
-                      selected ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-slate-900/40' : 'opacity-70 hover:opacity-100'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-fg-muted">文字大小</p>
-            <div className="glass-thin grid grid-cols-3 gap-1 rounded-xl p-0.5 text-xs">
-              {FONT_OPTIONS.map((f) => {
-                const active = fontSize === f.value;
-                return (
-                  <button
-                    key={f.value}
-                    type="button"
-                    onClick={() => setFontSize(f.value)}
-                    className={`rounded-lg px-2.5 py-1 ${active ? 'bg-white/35 font-semibold' : 'text-fg-muted'}`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 展示字段自定义开关 + 便签输入 */}
-      <div className="divide-y divide-current/10">
-        {MODULE_TOGGLES.map((item) => (
-          <div key={item.key} className="py-1 first:pt-0 last:pb-0">
-            <Switch
-              checked={prefs[item.key]}
-              label={item.label}
-              description={item.description}
-              onChange={(checked) => setToggle(item.key, checked)}
-            />
-          </div>
-        ))}
-      </div>
-
-      {showCustomNote && (
-        <div className="surface-subtle rounded-2xl p-3">
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs text-fg-muted">
-              <span>自定义便签文案</span>
-              <span className="font-num tabular-nums">{customNote.length}/40</span>
-            </div>
-            <input
-              type="text"
-              maxLength={40}
-              value={customNote}
-              onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="例如：早八带好校园卡 · 冲刺四六级"
-              className="w-full rounded-xl border border-current/15 bg-transparent px-3 py-2 text-xs outline-none focus:border-accent"
-            />
-          </label>
-        </div>
-      )}
-
-      {/* 添加到手机桌面 */}
-      <div className="space-y-2.5 pt-1">
-        <div className="grid grid-cols-3 gap-2">
-          <Button
-            variant="ghost"
-            className="h-9 px-2 text-xs"
-            loading={pinning === 'strip'}
-            onClick={() => void handlePin('strip')}
-          >
-            + 4×1 横条
-          </Button>
-          <Button
-            className="h-9 px-2 text-xs"
-            loading={pinning === 'next_class'}
-            onClick={() => void handlePin('next_class')}
-          >
-            + 2×2 教室
-          </Button>
-          <Button
-            variant="ghost"
-            className="h-9 px-2 text-xs"
-            loading={pinning === 'dashboard'}
-            onClick={() => void handlePin('dashboard')}
-          >
-            + 4×2 看板
-          </Button>
-        </div>
-
-        <div className="surface-subtle space-y-1.5 rounded-2xl p-3 text-[11px] leading-relaxed text-fg-muted">
-          <p className="font-medium text-fg">一加 ColorOS / 小米 / vivo 添加小组件说明</p>
-          <p>
-            部分系统默认禁止 App 内一键弹窗，推荐直接在手机桌面 <strong>长按空白处 → 卡片/小组件 → 底部传统微件 → YouHelp</strong> 拖出；放到桌面后长按边框可自由拉成 4×4 全天课表。
-          </p>
-          {isNative && (
-            <button
-              type="button"
-              onClick={() => void openNativeAppSettings()}
-              className="font-semibold text-accent hover:underline"
-            >
-              去应用权限页开启「创建桌面快捷方式」 →
-            </button>
-          )}
-        </div>
-      </div>
-    </GlassCard>
+      </Sheet>
+    </>
   );
 }

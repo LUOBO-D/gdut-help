@@ -14,12 +14,13 @@ import {
 } from '@gduthelp/shared';
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { toast } from '../../lib/toast-store';
 import { useCreateMerchant, useDeleteMerchant, useUpdateMerchant } from './mutations';
+import { QuietChip } from './ui';
 
 /** 大学城校区高频位置快捷填选，减少手机打字 */
 const LOCATION_PRESETS = ['一饭', '二饭', '三饭', '四饭', '东区食堂', '西区食堂', '南亭村', 'GOGO新天地'] as const;
@@ -172,7 +173,7 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
       title={editing ? '编辑商家' : '添一家店'}
       footer={
         <div className="space-y-2">
-          {error && <p className="text-sm text-danger">{error}</p>}
+          {error && <p className="text-caption text-danger">{error}</p>}
           <div className="flex gap-2">
             {editing && (
               <Button variant="ghost" className="shrink-0 text-danger" loading={remove.isPending} onClick={handleDelete}>
@@ -199,21 +200,21 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
         </Field>
 
         {similar.length > 0 && (
-          <div className="glass-thin rounded-2xl p-3 text-sm">
-            <p className="font-medium text-accent">发现相似商家，是否是这家？</p>
-            <ul className="mt-2 space-y-1.5">
+          <div className="rounded-[18px] bg-group p-3.5">
+            <p className="text-callout font-semibold">发现相似商家，是否是这家？</p>
+            <ul className="mt-1.5 divide-y divide-hairline">
               {similar.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 text-xs">
+                <li key={s.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{s.name}</p>
-                    <p className="truncate text-fg-muted">
+                    <p className="truncate text-callout font-medium">{s.name}</p>
+                    <p className="num truncate text-caption text-fg-muted">
                       {s.locationText} · ¥{s.priceAvg} · {MERCHANT_CATEGORY_LABELS[s.category]}
                     </p>
                   </div>
                   {onPickSimilar && (
                     <button
                       type="button"
-                      className="shrink-0 rounded-full border border-current/25 px-2.5 py-1 text-xs"
+                      className="shrink-0 rounded-lg px-2 py-1 text-caption font-medium text-accent hover:opacity-80"
                       onClick={() => onPickSimilar(s.id)}
                     >
                       查看
@@ -226,12 +227,12 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
         )}
 
         <div>
-          <p className="mb-2 text-sm text-fg-muted">分类</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mb-1.5 text-callout text-fg-muted">分类</p>
+          <div className="flex flex-wrap gap-1.5">
             {MERCHANT_CATEGORIES.map((c) => (
-              <Chip key={c} active={category === c} onClick={() => setCategory(c)}>
+              <QuietChip key={c} active={category === c} onClick={() => setCategory(c)}>
                 {MERCHANT_CATEGORY_LABELS[c]}
-              </Chip>
+              </QuietChip>
             ))}
           </div>
         </div>
@@ -246,14 +247,9 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
           />
           <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
             {LOCATION_PRESETS.map((loc) => (
-              <button
-                key={loc}
-                type="button"
-                onClick={() => setLocationText(loc)}
-                className="surface-subtle surface-subtle-hover shrink-0 rounded-full px-2.5 py-1 text-xs text-fg-muted hover:text-fg"
-              >
+              <QuietChip key={loc} active={locationText === loc} onClick={() => setLocationText(loc)}>
                 {loc}
-              </button>
+              </QuietChip>
             ))}
           </div>
         </Field>
@@ -283,24 +279,24 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
         </div>
 
         <div>
-          <p className="mb-2 text-sm text-fg-muted">口味与特点（至少选 1 个）</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mb-1.5 text-callout text-fg-muted">口味与特点（至少选 1 个）</p>
+          <div className="flex flex-wrap gap-1.5">
             {FOOD_TAGS.map((tag) => (
-              <Chip key={tag} active={tags.includes(tag)} onClick={() => toggleTag(tag)}>
+              <QuietChip key={tag} active={tags.includes(tag)} onClick={() => toggleTag(tag)}>
                 {tag}
-              </Chip>
+              </QuietChip>
             ))}
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <p className="mb-2 text-sm text-fg-muted">供应时段</p>
-            <div className="flex gap-2">
+            <p className="mb-1.5 text-callout text-fg-muted">供应时段</p>
+            <div className="flex gap-1.5">
               {MEAL_TYPES.map((m) => (
-                <Chip key={m} active={openMeals.includes(m)} onClick={() => toggleMeal(m)}>
+                <QuietChip key={m} active={openMeals.includes(m)} onClick={() => toggleMeal(m)}>
                   {MEAL_LABELS[m]}
-                </Chip>
+                </QuietChip>
               ))}
             </div>
           </div>
@@ -318,11 +314,11 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
         {!editing && (
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm text-fg-muted">招牌菜品（选填，让推荐理由更具体）</p>
+              <p className="text-callout text-fg-muted">招牌菜品（选填，让推荐理由更具体）</p>
               {dishes.length < 5 && (
                 <button
                   type="button"
-                  className="text-xs font-medium text-accent"
+                  className="text-caption font-medium text-accent"
                   onClick={() => setDishes((prev) => [...prev, { name: '', price: '' }])}
                 >
                   + 加一道菜
@@ -334,7 +330,7 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
                 {dishes.map((d, i) => (
                   <div key={i} className="flex gap-2">
                     <input
-                      className="field h-10 flex-1 py-0 text-sm"
+                      className="field h-11 flex-1 py-0 text-body"
                       placeholder="菜名，如腊味煲仔饭"
                       value={d.name}
                       maxLength={40}
@@ -346,7 +342,7 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
                       type="number"
                       min={1}
                       max={500}
-                      className="field h-10 w-20 py-0 text-sm"
+                      className="num field h-11 w-20 py-0 text-body"
                       placeholder="¥"
                       value={d.price}
                       onChange={(e) =>
@@ -355,7 +351,7 @@ function MerchantEditorSheetInner({ open, onClose, editing, onPickSimilar }: Mer
                     />
                     <button
                       type="button"
-                      className="px-2 text-xs text-fg-muted"
+                      className="px-2 text-caption text-fg-muted hover:text-danger"
                       onClick={() => setDishes((prev) => prev.filter((_, idx) => idx !== i))}
                     >
                       移除

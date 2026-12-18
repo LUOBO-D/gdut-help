@@ -8,11 +8,9 @@ import {
   upcomingTermMilestones,
   type CalendarEventKind,
 } from '@gduthelp/shared';
-import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
-import { GlassCard } from '../../components/GlassCard';
-import { CalendarIcon } from '../../components/icons';
-import { spring } from '../../motion/presets';
+import { ContentSheet, ROW_LIST, Section } from '../../components/ContentSheet';
+import { Segmented, type TabItem } from '../../components/TextTabs';
 
 function shortMd(dateStr: string): string {
   const { month, day } = parseDate(dateStr);
@@ -24,12 +22,13 @@ function formatRange(startDate: string, endDate: string): string {
   return `${shortMd(startDate)}–${shortMd(endDate)}`;
 }
 
-const KIND_STYLES: Record<CalendarEventKind, string> = {
-  start: 'bg-accent/15 text-accent',
-  holiday: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  campus: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
-  exam: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-  vacation: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
+/** 节点类型只用一颗小圆点区分，不再铺彩色胶囊 */
+const KIND_DOT: Record<CalendarEventKind, string> = {
+  start: 'bg-accent',
+  holiday: 'bg-emerald-500',
+  campus: 'bg-sky-500',
+  exam: 'bg-amber-500',
+  vacation: 'bg-violet-500',
 };
 
 interface CalendarPanelProps {
@@ -37,8 +36,9 @@ interface CalendarPanelProps {
 }
 
 /**
- * 广东工业大学官方教学日历（校历）面板：
- * 展示学期进度、假期倒计时、重要节点（节假日/运动会/考试周）及完整教学周历。
+ * 广东工业大学官方教学日历（校历）：
+ * 天空上是学期切换、当前周次（细体大数字）和放假倒计时；内容页里是重要节点和完整教学周历。
+ * 自带一张 ContentSheet（学业页每个分页只有这一张）。
  */
 export function CalendarPanel({ now }: CalendarPanelProps) {
   const todayStr = today(now);
@@ -52,202 +52,157 @@ export function CalendarPanel({ now }: CalendarPanelProps) {
   const progress = useMemo(() => calendarTermProgress(term, todayStr), [term, todayStr]);
   const weeks = useMemo(() => buildCalendarWeeks(term), [term]);
   const milestones = useMemo(() => upcomingTermMilestones(term, todayStr, 4), [term, todayStr]);
+  const termItems: TabItem<string>[] = GDUT_CALENDAR_TERMS.map((t) => ({ id: t.code, label: t.shortName }));
 
   return (
-    <div className="space-y-4">
-      {/* 学期快速切换 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="glass-thin inline-flex rounded-full p-1" role="tablist" aria-label="校历学期">
-          {GDUT_CALENDAR_TERMS.map((item) => {
-            const active = item.code === term.code;
-            return (
-              <button
-                key={item.code}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedCode(item.code)}
-                className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active ? 'text-accent-fg' : 'text-fg-muted'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="calendar-term-pill"
-                    transition={spring.snappy}
-                    className="absolute inset-0 rounded-full bg-accent"
-                  />
-                )}
-                <span className="relative">{item.shortName}</span>
-              </button>
-            );
-          })}
+    <div className="xl:grid xl:grid-cols-12 xl:items-start xl:gap-10">
+      {/* 天空上：学期切换 + 主角数字 */}
+      <section className="mt-6 xl:sticky xl:top-6 xl:col-span-5" aria-label={term.name}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="no-scrollbar -mx-4 min-w-0 overflow-x-auto px-4 xl:mx-0 xl:px-0">
+            <Segmented items={termItems} value={term.code} onChange={setSelectedCode} layoutId="calendar-term" label="校历学期" />
+          </div>
+          {term.code !== currentTerm.code && (
+            <button
+              type="button"
+              onClick={() => setSelectedCode(currentTerm.code)}
+              className="text-caption font-medium text-accent hover:opacity-80"
+            >
+              回到当前学期
+            </button>
+          )}
         </div>
 
-        {term.code !== currentTerm.code && (
-          <button
-            type="button"
-            onClick={() => setSelectedCode(currentTerm.code)}
-            className="text-xs font-medium text-accent hover:opacity-80"
-          >
-            回到当前学期
-          </button>
-        )}
-      </div>
-
-      {/* 学期进度与放假倒计时主卡 */}
-      <GlassCard className="space-y-4 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-fg-muted">{term.name}</p>
-            <div className="mt-1 flex items-baseline gap-2">
-              {progress.status === 'in-term' && progress.currentWeek !== null ? (
-                <>
-                  <span className="font-num text-3xl font-bold tracking-tight tabular-nums">
-                    第 {progress.currentWeek} 周
-                  </span>
-                  <span className="text-sm text-fg-muted">
-                    / 共 {term.totalWeeks} 周 · 已过 {progress.percent}%
-                  </span>
-                </>
-              ) : progress.status === 'before' && progress.daysToStart !== null ? (
-                <>
-                  <span className="font-num text-2xl font-bold tracking-tight tabular-nums">
-                    距开学 {progress.daysToStart} 天
-                  </span>
-                  <span className="text-sm text-fg-muted">{shortMd(term.startDate)} 正式开课</span>
-                </>
-              ) : progress.status === 'vacation' && progress.daysLeftInVacation !== null ? (
-                <>
-                  <span className="font-num text-2xl font-bold tracking-tight text-accent tabular-nums">
-                    {term.vacation.label}中
-                  </span>
-                  <span className="text-sm text-fg-muted">剩余 {progress.daysLeftInVacation} 天</span>
-                </>
-              ) : (
-                <span className="text-xl font-bold text-fg-muted">本学期已结束</span>
-              )}
-            </div>
+        <div className="mt-5 flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            {progress.status === 'in-term' && progress.currentWeek !== null ? (
+              <>
+                <p className="flex items-baseline gap-1 text-headline">
+                  第<span className="num text-[52px] font-[250] leading-[52px] tracking-[-0.05em]">{progress.currentWeek}</span>周
+                </p>
+                <p className="mt-0.5 text-caption text-fg-muted">
+                  共 <span className="num">{term.totalWeeks}</span> 周 · 已过 <span className="num">{progress.percent}%</span>
+                </p>
+              </>
+            ) : progress.status === 'before' && progress.daysToStart !== null ? (
+              <>
+                <p className="flex items-baseline gap-1 text-headline">
+                  距开学<span className="num text-[52px] font-[250] leading-[52px] tracking-[-0.05em]">{progress.daysToStart}</span>天
+                </p>
+                <p className="mt-0.5 text-caption text-fg-muted">
+                  <span className="num">{shortMd(term.startDate)}</span> 正式开课
+                </p>
+              </>
+            ) : progress.status === 'vacation' && progress.daysLeftInVacation !== null ? (
+              <>
+                <p className="text-title">{term.vacation.label}中</p>
+                <p className="mt-0.5 text-caption text-fg-muted">
+                  还剩 <span className="num">{progress.daysLeftInVacation}</span> 天
+                </p>
+              </>
+            ) : (
+              <p className="text-title text-fg-muted">本学期已结束</p>
+            )}
           </div>
-
           {progress.daysToVacation !== null && progress.daysToVacation > 0 && (
-            <div className="surface-subtle rounded-2xl px-3.5 py-2 text-right">
-              <p className="text-[11px] text-fg-muted">距{term.vacation.label}</p>
-              <p className="font-num text-lg font-bold text-accent tabular-nums">
-                {progress.daysToVacation} <span className="text-xs font-medium">天</span>
+            <div className="shrink-0 text-right">
+              <p className="text-caption text-fg-muted">距{term.vacation.label}</p>
+              <p className="flex items-baseline justify-end gap-1">
+                <span className="num text-[34px] font-[300] leading-9 tracking-[-0.04em]">{progress.daysToVacation}</span>
+                <span className="text-callout">天</span>
               </p>
             </div>
           )}
         </div>
 
-        {/* 学期进度条 */}
-        <div>
-          <div className="h-2 overflow-hidden rounded-full bg-current/10">
+        {/* 学期进度 */}
+        <div className="mt-4" role="img" aria-label={`本学期已过 ${progress.percent}%`}>
+          <div className="h-1 overflow-hidden rounded-full bg-fg/12">
             <div
-              className="h-full rounded-full bg-accent transition-all duration-500"
-              style={{ width: `${progress.percent}%` }}
+              className="h-full origin-left rounded-full bg-fg transition-transform duration-500"
+              style={{ transform: `scaleX(${progress.percent / 100})` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-fg-muted">
+          <div className="num mt-1.5 flex items-center justify-between gap-2 text-micro text-fg-muted">
             <span>开课 {shortMd(term.startDate)}</span>
-            <span>考试周 第 {term.examStartWeek}–{term.totalWeeks} 周</span>
+            <span>
+              考试周 第 {term.examStartWeek}–{term.totalWeeks} 周
+            </span>
             <span>
               {term.vacation.label} {formatRange(term.vacation.startDate, term.vacation.endDate)}
             </span>
           </div>
         </div>
+      </section>
 
-        {/* 即将到来的重要节点 */}
-        {milestones.length > 0 && (
-          <div className="border-t border-current/10 pt-3.5">
-            <p className="mb-2 text-xs font-semibold text-fg-muted">重要节点倒计时</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {milestones.map((m) => (
-                <div
-                  key={m.id}
-                  className="surface-subtle flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">{m.title}</span>
-                      <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${KIND_STYLES[m.kind]}`}>
-                        {formatRange(m.startDate, m.endDate)}
+      <ContentSheet className="xl:col-span-7">
+        <div className="space-y-7">
+          {milestones.length > 0 && (
+            <Section title="重要节点">
+              <ul className={ROW_LIST}>
+                {milestones.map((m) => (
+                  <li key={m.id} className="flex min-h-14 items-center gap-3 py-2.5">
+                    <span className={`size-1.5 shrink-0 rounded-full ${KIND_DOT[m.kind]}`} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-body font-medium">{m.title}</span>
+                      <span className="block text-caption text-fg-muted">
+                        <span className="num">{formatRange(m.startDate, m.endDate)}</span>
+                        {m.note ? ` · ${m.note}` : ''}
                       </span>
-                    </div>
-                    {m.note && <p className="mt-0.5 truncate text-[11px] text-fg-muted">{m.note}</p>}
-                  </div>
-                  <span className="shrink-0 font-num text-xs font-semibold text-accent tabular-nums">
-                    {m.ongoing ? '进行中' : m.daysLeft === 0 ? '今天' : `${m.daysLeft} 天后`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </GlassCard>
-
-      {/* 全学期教学周历 */}
-      <GlassCard className="p-4 sm:p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-            <CalendarIcon size={15} className="text-accent" />
-            <span>全学期教学周历（共 {term.totalWeeks} 周）</span>
-          </h2>
-          <span className="text-[11px] text-fg-muted">周一至周日</span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {weeks.map((row) => {
-            const isCurrent = progress.currentWeek === row.week;
-            return (
-              <div
-                key={row.week}
-                className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 transition-colors ${
-                  isCurrent ? 'bg-accent/12 ring-1.5 ring-accent' : 'surface-subtle'
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className={`w-11 shrink-0 font-num text-xs font-bold tabular-nums ${
-                      isCurrent ? 'text-accent' : 'text-fg'
-                    }`}
-                  >
-                    第 {row.week} 周
-                  </span>
-                  <span className="shrink-0 font-num text-xs text-fg-muted tabular-nums">
-                    {shortMd(row.monday)} – {shortMd(row.sunday)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-1">
-                  {isCurrent && (
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-fg">
-                      本周
                     </span>
-                  )}
-                  {row.isExamWeek && !row.events.some((e) => e.kind === 'exam') && (
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${KIND_STYLES.exam}`}>
-                      考试周
-                    </span>
-                  )}
-                  {row.events.map((ev) => (
                     <span
-                      key={ev.id}
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${KIND_STYLES[ev.kind]}`}
+                      className={`num shrink-0 text-caption ${m.ongoing || m.daysLeft === 0 ? 'font-semibold text-accent' : 'font-medium text-fg'}`}
                     >
-                      {ev.title}
+                      {m.ongoing ? '进行中' : m.daysLeft === 0 ? '今天' : `${m.daysLeft} 天后`}
                     </span>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
 
-        <p className="mt-4 text-center text-[11px] leading-relaxed text-fg-muted">
-          参考广东工业大学教务处官方教学日历（jwc.gdut.edu.cn），具体调休安排以学校最新通知为准。
-        </p>
-      </GlassCard>
+          <Section title="教学周历" meta={`共 ${term.totalWeeks} 周 · 周一至周日`}>
+            <ul className={ROW_LIST}>
+              {weeks.map((row) => {
+                const isCurrent = progress.currentWeek === row.week;
+                const tags = [
+                  ...(row.isExamWeek && !row.events.some((e) => e.kind === 'exam')
+                    ? [{ id: 'exam-week', title: '考试周', kind: 'exam' as CalendarEventKind }]
+                    : []),
+                  ...row.events.map((ev) => ({ id: ev.id, title: ev.title, kind: ev.kind })),
+                ];
+                return (
+                  <li
+                    key={row.week}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    className={`flex min-h-11 items-center gap-3 py-2 ${isCurrent ? '-mx-3 rounded-xl border-transparent bg-group px-3' : ''}`}
+                  >
+                    <span className={`num w-14 shrink-0 text-callout ${isCurrent ? 'font-semibold' : 'font-medium'}`}>
+                      第 {row.week} 周
+                    </span>
+                    <span className="num w-[6.5rem] shrink-0 whitespace-nowrap text-caption text-fg-muted">
+                      {shortMd(row.monday)} – {shortMd(row.sunday)}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-caption">
+                      {isCurrent && <span className="font-semibold text-accent">本周</span>}
+                      {tags.map((t) => (
+                        <span key={t.id} className="inline-flex items-center gap-1.5 text-fg-muted">
+                          <span className={`size-1.5 rounded-full ${KIND_DOT[t.kind]}`} aria-hidden />
+                          {t.title}
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+
+          <p className="text-center text-micro text-fg-subtle">
+            参考广东工业大学教务处官方教学日历（jwc.gdut.edu.cn），具体调休安排以学校最新通知为准。
+          </p>
+        </div>
+      </ContentSheet>
     </div>
   );
 }

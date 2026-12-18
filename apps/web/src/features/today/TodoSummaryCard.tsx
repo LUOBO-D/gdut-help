@@ -1,85 +1,84 @@
 import { dayOffset, formatWhen } from '@gduthelp/shared';
 import { Link } from 'react-router';
-import { GlassCard } from '../../components/GlassCard';
-import { CheckIcon, ChevronRightIcon, PlusIcon } from '../../components/icons';
+import { ROW_LIST, Section, SectionLink } from '../../components/ContentSheet';
+import { HeaderButton } from '../../components/PageHeader';
+import { PlusIcon } from '../../components/icons';
 import { useTodos } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
 import { useNow } from '../../lib/use-now';
-import { stagger } from '../../motion/presets';
 import { useToggleTodo } from '../todo/mutations';
 import { TodoCheck } from '../todo/TodoCheck';
 
+const VISIBLE = 4;
+
+/** 「今天」里的待办：待办不再单独占底栏一格，这里就是入口（新建 / 全部） */
 export function TodoSummaryCard() {
   const { data: todos = [] } = useTodos();
   const toggle = useToggleTodo();
   const now = useNow();
   const open = todos.filter((t) => !t.completedAt);
-  const dueToday = open.filter((t) => t.dueAt && dayOffset(new Date(t.dueAt), now) <= 0).length;
+  const overdue = open.filter((t) => t.dueAt && new Date(t.dueAt) < now).length;
+  const dueToday = open.filter((t) => t.dueAt && new Date(t.dueAt) >= now && dayOffset(new Date(t.dueAt), now) === 0).length;
 
   return (
-    <GlassCard variants={stagger.item} className="p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <Link to="/todo" className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-fg-muted">
-          <CheckIcon size={15} className="shrink-0 text-accent" />
-          <h2 className="shrink-0">待办</h2>
-          <span className="truncate font-normal">
-            · {open.length ? `${open.length} 项未完成${dueToday ? ` (${dueToday} 今日)` : ''}` : '全部完成'}
-          </span>
-        </Link>
-        <div className="flex shrink-0 items-center gap-2">
-          {open.length > 3 && (
-            <Link
-              to="/todo"
-              className="inline-flex items-center gap-0.5 text-xs font-medium text-accent transition-opacity hover:opacity-80"
-            >
-              全部
-              <ChevronRightIcon size={14} />
-            </Link>
-          )}
-          <Link
-            to="/todo?new=1"
-            aria-label="新建待办"
-            className="surface-subtle surface-subtle-hover grid size-7 place-items-center rounded-full text-fg-muted hover:text-fg"
-          >
-            <PlusIcon size={14} />
-          </Link>
-        </div>
-      </div>
-
+    <Section
+      title="待办"
+      meta={
+        open.length ? (
+          <>
+            {open.length}
+            {overdue > 0 && <span className="ml-2 font-semibold text-danger">{overdue} 项逾期</span>}
+            {overdue === 0 && dueToday > 0 && <span className="ml-2 text-fg-muted">{dueToday} 项今天截止</span>}
+          </>
+        ) : null
+      }
+      action={
+        <>
+          <HeaderButton label="新建待办" to="/todo?new=1" className="size-9!">
+            <PlusIcon size={18} />
+          </HeaderButton>
+          <SectionLink to="/todo">全部</SectionLink>
+        </>
+      }
+    >
       {open.length === 0 ? (
-        <Link to="/todo?new=1" className="mt-3 block py-1 text-sm text-fg-muted">
-          手头很清爽，点这里记一件待办 →
+        <Link to="/todo?new=1" className="block py-2 text-callout text-fg-muted transition-colors hover:text-fg">
+          手头很清爽。记一件待办 →
         </Link>
       ) : (
-        <ul className="mt-2 divide-y divide-current/8">
-          {open.slice(0, 3).map((t) => (
-            <li key={t.id} className="flex items-center gap-3 py-2.5 first:pt-2 last:pb-0.5">
-              <TodoCheck
-                done={false}
-                label={t.title}
-                onToggle={() =>
-                  toggle.mutate(
-                    { id: t.id, done: true },
-                    { onSuccess: () => toast.success(`已完成「${t.title}」`) },
-                  )
-                }
-              />
-              <Link to="/todo" className="min-w-0 flex-1 truncate text-sm font-medium">
-                {t.title}
+        <ul className={ROW_LIST}>
+          {open.slice(0, VISIBLE).map((t) => {
+            const due = t.dueAt ? new Date(t.dueAt) : null;
+            const late = due !== null && due < now;
+            return (
+              <li key={t.id} className="flex min-h-12 items-center gap-3 py-1.5">
+                <TodoCheck
+                  done={false}
+                  label={t.title}
+                  onToggle={() =>
+                    toggle.mutate({ id: t.id, done: true }, { onSuccess: () => toast.success(`已完成「${t.title}」`) })
+                  }
+                />
+                <Link to="/todo" className="min-w-0 flex-1 truncate text-body">
+                  {t.title}
+                </Link>
+                {due && (
+                  <span className={`num shrink-0 text-caption ${late ? 'font-semibold text-danger' : 'text-fg-muted'}`}>
+                    {formatWhen(due, now)}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+          {open.length > VISIBLE && (
+            <li>
+              <Link to="/todo" className="block py-2.5 text-caption text-fg-muted transition-colors hover:text-fg">
+                还有 {open.length - VISIBLE} 项 →
               </Link>
-              {t.dueAt && (
-                <span
-                  className={`shrink-0 font-num text-xs tabular-nums ${
-                    new Date(t.dueAt) < now ? 'font-medium text-danger' : 'text-fg-muted'
-                  }`}
-                >
-                  {formatWhen(new Date(t.dueAt), now)}
-                </span>
-              )}
             </li>
-          ))}
+          )}
         </ul>
       )}
-    </GlassCard>
+    </Section>
   );
 }

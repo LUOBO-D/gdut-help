@@ -11,6 +11,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
+import { DateTimeField } from '../../components/DateTimeField';
 import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
@@ -119,7 +120,7 @@ function SecondClassForm({
       </Field>
 
       <div>
-        <p className="mb-1.5 text-sm text-fg-muted">所属第二课堂模块</p>
+        <p className="mb-1.5 text-callout text-fg-muted">所属第二课堂模块</p>
         <div className="grid grid-cols-3 gap-1.5">
           {SECOND_CLASS_CATEGORIES.map((cat) => {
             const active = category === cat;
@@ -128,8 +129,8 @@ function SecondClassForm({
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`rounded-xl py-2 text-xs font-medium transition-colors ${
-                  active ? 'bg-accent text-accent-fg shadow-sm' : 'surface-subtle text-fg-muted hover:text-fg'
+                className={`h-10 rounded-xl text-caption transition-colors ${
+                  active ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
                 }`}
               >
                 {SECOND_CLASS_CATEGORY_LABELS[cat]}
@@ -142,7 +143,7 @@ function SecondClassForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="时长（小时 / 学时）">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.5"
             min={0.5}
@@ -154,7 +155,7 @@ function SecondClassForm({
         </Field>
         <Field label="折算学分（可选）">
           <input
-            className="field"
+            className="field num"
             type="number"
             step="0.1"
             min={0}
@@ -167,16 +168,17 @@ function SecondClassForm({
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="活动日期">
-          <input
-            className="field"
+          <DateTimeField
             type="date"
             value={activityDate}
-            onChange={(e) => setActivityDate(e.target.value)}
+            onChange={setActivityDate}
+            clearable={false}
+            placeholder="选择日期"
             required
           />
         </Field>
         <div>
-          <p className="mb-1.5 text-sm text-fg-muted">认定状态</p>
+          <p className="mb-1.5 text-callout text-fg-muted">认定状态</p>
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
@@ -188,8 +190,8 @@ function SecondClassForm({
                 key={s}
                 type="button"
                 onClick={() => setStatus(s)}
-                className={`h-11 rounded-2xl text-xs font-medium transition-colors ${
-                  status === s ? 'bg-accent text-accent-fg' : 'surface-subtle text-fg-muted'
+                className={`h-12 rounded-2xl text-caption transition-colors ${
+                  status === s ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
                 }`}
               >
                 {label}
@@ -317,16 +319,16 @@ function SecondClassImportBody({
   return (
     <div className="space-y-5 pb-2">
       <section className="space-y-2.5">
-        <p className="text-xs font-semibold text-fg-muted">智能粘贴导入（广工企业微信「第二课堂」 / 学工系统 / i志愿表格）</p>
+        <p className="text-label text-fg-muted">智能粘贴导入（广工企业微信「第二课堂」 / 学工系统 / i志愿表格）</p>
         <textarea
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
           rows={5}
           placeholder={'每行一条（支持直接从网页复制表格或 JSON）：\n图书馆志愿服务\t公益志愿\t2026-10-20\t3.5\n学术前沿讲座\t创新创业\t2026-11-05\t2'}
-          className="surface-subtle w-full rounded-2xl p-3 text-xs outline-none placeholder:text-fg-muted/70"
+          className="field w-full resize-y py-2.5 text-caption"
         />
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-fg-muted">
+          <span className="text-caption text-fg-muted">
             {raw.trim()
               ? parsed.length > 0
                 ? `已识别 ${parsed.length} 条记录（自动归类当前学期/学年）`
@@ -334,7 +336,7 @@ function SecondClassImportBody({
               : '支持自动按日期匹配所属学期与学年并去重'}
           </span>
           <Button
-            className="h-9 shrink-0 px-3.5 text-xs"
+            className="h-10 shrink-0 px-4 text-callout"
             disabled={parsed.length === 0}
             loading={importMutation.isPending}
             onClick={() => importMutation.mutate()}
@@ -344,12 +346,12 @@ function SecondClassImportBody({
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-current/10 pt-4">
-        <p className="text-xs font-semibold text-fg-muted">设置学期与学年达标时长目标（小时）</p>
+      <section className="space-y-3 border-t border-hairline pt-4">
+        <p className="text-label text-fg-muted">设置学期与学年达标时长目标（小时）</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="当前学期目标 (h)">
             <input
-              className="field"
+              className="field num"
               type="number"
               step="1"
               min={1}
@@ -360,7 +362,7 @@ function SecondClassImportBody({
           </Field>
           <Field label="当前学年目标 (h)">
             <input
-              className="field"
+              className="field num"
               type="number"
               step="1"
               min={1}

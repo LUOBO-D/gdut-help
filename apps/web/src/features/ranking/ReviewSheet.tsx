@@ -69,7 +69,7 @@ function ReviewSheetInner({ open, onClose, merchantId, merchantName, existing }:
       title={existing ? `修改评价 · ${merchantName}` : `评价 · ${merchantName}`}
       footer={
         <div className="space-y-2">
-          {error && <p className="text-sm text-danger">{error}</p>}
+          {error && <p className="text-caption text-danger">{error}</p>}
           <div className="flex gap-2">
             {existing && (
               <Button variant="ghost" className="shrink-0 text-danger" loading={remove.isPending} onClick={handleDelete}>
@@ -84,56 +84,33 @@ function ReviewSheetInner({ open, onClose, merchantId, merchantName, existing }:
       }
     >
       <div className="space-y-5">
-        <div className="surface-subtle rounded-2xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold">综合评分</span>
-            <span className="font-num text-lg font-bold text-accent tabular-nums">{scoreOverall}.0 分</span>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-callout text-fg-muted">综合评分</span>
+            <span className="num text-title">
+              {scoreOverall}.0<span className="ml-0.5 text-callout font-medium text-fg-muted">分</span>
+            </span>
           </div>
-          <div className="mt-3 flex gap-2">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setScoreOverall(n)}
-                className={`flex-1 rounded-xl py-2 font-num text-sm font-semibold transition-colors ${
-                  n <= scoreOverall ? 'bg-accent text-accent-fg' : 'border border-current/15 text-fg-muted'
-                }`}
-              >
-                {n}★
-              </button>
-            ))}
-          </div>
+          <ScoreScale value={scoreOverall} onChange={setScoreOverall} label="综合评分" big />
         </div>
 
-        <div className="space-y-3">
-          <p className="text-xs text-fg-muted">四维细项评分（独立统计，不影响你给的综合总分）</p>
-          {REVIEW_DIMENSIONS.map(({ key, label }) => {
-            const val = scores[key];
-            return (
-              <div key={key} className="flex items-center justify-between gap-3">
-                <span className="w-16 shrink-0 text-sm">{label}</span>
-                <div className="flex flex-1 gap-1.5">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setScores((prev) => ({ ...prev, [key]: n }))}
-                      className={`h-8 flex-1 rounded-xl font-num text-xs font-medium transition-colors ${
-                        n <= val ? 'bg-accent/85 text-accent-fg' : 'surface-subtle text-fg-muted'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+        <div className="space-y-2.5">
+          <p className="text-caption text-fg-muted">四维细项（独立统计，不影响你给的综合总分）</p>
+          {REVIEW_DIMENSIONS.map(({ key, label }) => (
+            <div key={key} className="flex items-center gap-3">
+              <span className="w-14 shrink-0 text-callout">{label}</span>
+              <ScoreScale
+                value={scores[key]}
+                onChange={(n) => setScores((prev) => ({ ...prev, [key]: n }))}
+                label={label}
+              />
+            </div>
+          ))}
         </div>
 
         <Field label="短评（选填，最多 500 字）">
           <textarea
-            className="field min-h-24 resize-y text-sm"
+            className="field min-h-24 resize-y text-body"
             maxLength={500}
             placeholder="推荐哪道菜？排队久吗？避雷点是什么？"
             value={content}
@@ -142,5 +119,42 @@ function ReviewSheetInner({ open, onClose, merchantId, merchantName, existing }:
         </Field>
       </div>
     </Sheet>
+  );
+}
+
+/** 1–5 分的分段刻度：选中的那一格墨色，低于它的字深一级，高于它的字弱一级 */
+function ScoreScale({
+  value,
+  onChange,
+  label,
+  big = false,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  label: string;
+  big?: boolean;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={`flex flex-1 gap-1 ${big ? 'mt-2.5' : ''}`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          aria-checked={n === value}
+          aria-label={`${n} 分`}
+          onClick={() => onChange(n)}
+          className={`num flex-1 rounded-[10px] font-semibold transition-colors ${big ? 'h-11 text-body' : 'h-8 text-caption'} ${
+            n === value
+              ? 'bg-fg text-fg-inverse'
+              : n < value
+                ? 'bg-group text-fg'
+                : 'bg-group text-fg-subtle hover:text-fg'
+          }`}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
   );
 }

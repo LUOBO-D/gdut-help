@@ -1,11 +1,12 @@
 import { FOOD_TAGS, userPreferenceInputSchema, type UserPreference } from '@gduthelp/shared';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { ApiError } from '../../lib/api';
 import { toast } from '../../lib/toast-store';
 import { useSavePreferences } from './mutations';
+import { QuietChip } from './ui';
 
 interface PreferencesSheetProps {
   open: boolean;
@@ -64,7 +65,7 @@ function PreferencesSheetInner({ open, onClose, initial }: PreferencesSheetProps
       title="口味与预算偏好"
       footer={
         <div className="space-y-2">
-          {error && <p className="text-sm text-danger">{error}</p>}
+          {error && <p className="text-caption text-danger">{error}</p>}
           <Button className="w-full" loading={save.isPending} onClick={submit}>
             保存偏好
           </Button>
@@ -73,30 +74,25 @@ function PreferencesSheetInner({ open, onClose, initial }: PreferencesSheetProps
     >
       <div className="space-y-5">
         <div>
-          <p className="mb-2 text-sm font-medium">喜欢的口味与类型</p>
-          <p className="mb-3 text-xs text-fg-muted">命中的商家会在推荐打分中加分</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="text-body font-semibold">喜欢的口味与类型</p>
+          <p className="mb-2.5 mt-0.5 text-caption text-fg-muted">命中的商家会在推荐打分中加分</p>
+          <div className="flex flex-wrap gap-1.5">
             {FOOD_TAGS.map((tag) => (
-              <Chip key={tag} active={tastes.includes(tag)} onClick={() => toggleTaste(tag)}>
+              <QuietChip key={tag} active={tastes.includes(tag)} onClick={() => toggleTaste(tag)}>
                 {tag}
-              </Chip>
+              </QuietChip>
             ))}
           </div>
         </div>
 
         <div>
-          <p className="mb-2 text-sm font-medium">忌口 / 不想吃</p>
-          <p className="mb-3 text-xs text-fg-muted">带这些标签的商家会被直接过滤掉</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="text-body font-semibold">忌口 / 不想吃</p>
+          <p className="mb-2.5 mt-0.5 text-caption text-fg-muted">带这些标签的商家会被直接过滤掉</p>
+          <div className="flex flex-wrap gap-1.5">
             {FOOD_TAGS.map((tag) => (
-              <Chip
-                key={tag}
-                active={dislikes.includes(tag)}
-                onClick={() => toggleDislike(tag)}
-                className={dislikes.includes(tag) ? '!bg-danger !text-white' : ''}
-              >
+              <QuietChip key={tag} tone="danger" active={dislikes.includes(tag)} onClick={() => toggleDislike(tag)}>
                 {tag}
-              </Chip>
+              </QuietChip>
             ))}
           </div>
         </div>

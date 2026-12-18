@@ -149,11 +149,11 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
 
   return (
     <div className="space-y-4">
-      <div className="surface-subtle space-y-2 rounded-2xl p-3">
-        <p className="text-sm font-medium">用同班同学的 6 位分享码一键复制</p>
+      <div className="space-y-2 rounded-2xl bg-group p-3">
+        <p className="text-callout font-medium">用同班同学的 6 位分享码一键复制</p>
         <div className="flex gap-2">
           <input
-            className="field h-10 flex-1 py-0 font-num uppercase tracking-widest"
+            className="field num h-10 flex-1 py-0 uppercase tracking-widest"
             placeholder="输入 6 位码，如 A3K7MP"
             maxLength={6}
             value={shareCode}
@@ -170,7 +170,7 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
             读取
           </Button>
         </div>
-        {shareSource && <p className="text-xs text-accent">已加载：{shareSource}</p>}
+        {shareSource && <p className="text-caption font-medium text-fg">已加载：{shareSource}</p>}
         {fetchShare.error && (
           <p className="text-xs text-danger">{fetchShare.error instanceof ApiError ? fetchShare.error.message : '读取分享码失败'}</p>
         )}
@@ -178,6 +178,7 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
 
       {isNative && (
         <JwFetch
+          primary={!parsed}
           onData={(json, m) => {
             parse(json);
             setMeta(m);
@@ -187,7 +188,7 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
       {meta?.weekOneMonday && meta.weekOneMonday !== semester.startDate && (
         <SemesterMismatch semester={semester} monday={meta.weekOneMonday} maxWeek={maxWeek} canFix={isAdmin} />
       )}
-      <details className="glass-thin rounded-2xl p-3 text-sm">
+      <details className="rounded-2xl bg-group p-3 text-callout">
         <summary className="cursor-pointer font-medium">{isNative ? '也可以手动粘贴课表数据' : '怎么从教务系统复制课表数据'}</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-fg-muted">
           <li>电脑浏览器登录教务系统，打开「我的课表」</li>
@@ -219,16 +220,22 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
             </p>
           )}
           {parsed.warnings.length > 0 && (
-            <ul className="space-y-1 rounded-xl bg-amber-400/20 p-3 text-fg">
+            <ul className="space-y-1 rounded-xl bg-group p-3 text-fg">
               {parsed.warnings.slice(0, 8).map((w) => (
-                <li key={w}>⚠️ {w}</li>
+                <li key={w} className="flex gap-2">
+                  <WarnDot />
+                  <span>{w}</span>
+                </li>
               ))}
               {parsed.warnings.length > 8 && <li>…还有 {parsed.warnings.length - 8} 条</li>}
             </ul>
           )}
           {outOfRange.length > 0 && (
-            <p className="text-fg-muted">
-              ⚠️ {outOfRange.join('、')} 有超过第 {semester.totalWeeks} 周的安排，超出的部分不会显示。确认学期总周数是否正确。
+            <p className="flex gap-2 text-fg-muted">
+              <WarnDot />
+              <span>
+              {outOfRange.join('、')} 有超过第 {semester.totalWeeks} 周的安排，超出的部分不会显示。确认学期总周数是否正确。
+              </span>
             </p>
           )}
           {diff && (
@@ -249,7 +256,7 @@ function ImportForm({ semester, courses, onDone }: { semester: Semester; courses
       )}
 
       {submit.error && <p className="text-sm text-danger">{submit.error instanceof ApiError ? submit.error.message : '导入失败'}</p>}
-      <Button className="w-full" disabled={!diff || !!nothingToDo} loading={submit.isPending} onClick={() => submit.mutate()}>
+      <Button variant={diff || !isNative ? 'primary' : 'ghost'} className="w-full" disabled={!diff || !!nothingToDo} loading={submit.isPending} onClick={() => submit.mutate()}>
         {nothingToDo ? '课表没有变化' : '确认导入'}
       </Button>
     </div>
@@ -267,11 +274,14 @@ function SemesterMismatch({ semester, monday, maxWeek, canFix }: { semester: Sem
       }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.timetable }),
   });
-  if (fix.isSuccess) return <p className="rounded-xl bg-emerald-400/20 p-3 text-sm">已把开学日期改为 {monday}，周次和教务系统一致了。</p>;
+  if (fix.isSuccess) return <p className="rounded-xl bg-group p-3 text-sm">已把开学日期改为 {monday}，周次和教务系统一致了。</p>;
   return (
-    <div className="space-y-2 rounded-xl bg-amber-400/20 p-3 text-sm">
-      <p>
-        ⚠️ 教务系统的第 1 周从 <b>{monday}</b> 开始，本应用里「{semester.name}」设置的是 {semester.startDate}。不改的话，所有课的周次都会错开。
+    <div className="space-y-2 rounded-xl bg-group p-3 text-sm">
+      <p className="flex gap-2">
+        <WarnDot />
+        <span>
+        教务系统的第 1 周从 <b>{monday}</b> 开始，本应用里「{semester.name}」设置的是 {semester.startDate}。不改的话，所有课的周次都会错开。
+        </span>
       </p>
       {canFix ? (
         <Button variant="ghost" className="h-9 w-full text-sm" loading={fix.isPending} onClick={() => fix.mutate()}>
@@ -298,7 +308,7 @@ export interface JwMeta {
   weekOneMonday: string | null;
 }
 
-function JwFetch({ onData }: { onData: (json: string, meta: JwMeta) => void }) {
+function JwFetch({ onData, primary }: { onData: (json: string, meta: JwMeta) => void; primary: boolean }) {
   const [state, setState] = useState<FetchState>({ kind: 'idle' });
   const run = async () => {
     const jw = await import('../../lib/jw');
@@ -330,7 +340,7 @@ function JwFetch({ onData }: { onData: (json: string, meta: JwMeta) => void }) {
   };
   return (
     <div className="space-y-1">
-      <Button className="w-full" loading={state.kind === 'busy'} onClick={() => void run()}>
+      <Button variant={primary ? 'primary' : 'ghost'} className="w-full" loading={state.kind === 'busy'} onClick={() => void run()}>
         从教务系统读取课表
       </Button>
       <p className="text-sm text-fg-muted">
@@ -355,7 +365,7 @@ function DiffGroup({ title, items }: { title: string; items: { key: string; cour
       </p>
       <ul className="mt-1 space-y-1.5">
         {items.map(({ key, course }) => (
-          <li key={key} className="glass-thin rounded-xl p-2">
+          <li key={key} className="rounded-xl bg-group px-3 py-2">
             <p className="font-medium">
               {course.name}
               {course.teacher && <span className="font-normal text-fg-muted"> · {course.teacher}</span>}
@@ -370,4 +380,9 @@ function DiffGroup({ title, items }: { title: string; items: { key: string; cour
       </ul>
     </div>
   );
+}
+
+/** 提醒行前面的一颗琥珀色小点（代替警告符号） */
+function WarnDot() {
+  return <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />;
 }

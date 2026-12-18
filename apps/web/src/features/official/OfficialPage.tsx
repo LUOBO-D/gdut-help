@@ -1,7 +1,7 @@
 import type { AppUpdateCheckResponse } from '@gduthelp/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   CheckIcon,
@@ -53,10 +53,19 @@ const OFFICIAL_THEME_VARS = {
   '--accent': '#cbd8ff',
 } as CSSProperties;
 
+/** 版心：电脑上 1152px，左右留白随屏幕放大 */
+const WRAP = 'mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-12';
+
+const rise = (delay: number) => ({
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.7, delay, ease: EASE_OUT_EXPO },
+});
+
 /**
  * YouHelp 官方主页（面向浏览器访客与客户端分发）：
- * 以「更深而不是更大」为设计准则，收敛为首屏交互舞台、核心体验四象限与安全校验收尾三幕，
- * 提供 Android 官方客户端一键下载与 Web 端直达入口。
+ * 编辑式排版：超大标题 → 交互舞台 → 四条核心体验（编号细线行）→ 收尾行动区。
+ * 颜色只用墨黑、白和一点月光蓝；数字一律 Geist 等宽。提供 Android 客户端下载与 Web 端入口。
  */
 export function OfficialPage() {
   const authStatus = useAuth((s) => s.status);
@@ -88,12 +97,6 @@ export function OfficialPage() {
   const webEntryTo = authStatus === 'authenticated' ? '/' : '/login';
   const webEntryLabel = authStatus === 'authenticated' ? '回到 Web 工作台' : '进入 Web 端';
 
-  const handleCardPointer = (e: MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
-  };
-
   const copySha256 = async () => {
     try {
       await navigator.clipboard.writeText(apkSha256);
@@ -105,39 +108,41 @@ export function OfficialPage() {
     }
   };
 
+  const ctas = (
+    <div className="flex flex-col gap-3 sm:flex-row">
+      <a
+        href={apkHref}
+        download
+        className="group inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-[#F5F7FB] px-7 text-[15px] font-semibold text-[#050814] transition-[background-color,transform] duration-200 hover:bg-white active:scale-[0.985]"
+      >
+        <DownloadCloudIcon size={18} className="transition-transform duration-200 group-hover:translate-y-0.5" />
+        <span>下载 Android 客户端</span>
+      </a>
+      <Link
+        to={webEntryTo}
+        className="group inline-flex h-13 items-center justify-center gap-2 rounded-full border border-white/[0.16] px-7 text-[15px] font-medium text-white transition-[border-color,background-color,transform] duration-200 hover:border-white/35 hover:bg-white/[0.05] active:scale-[0.985]"
+      >
+        <span>{webEntryLabel}</span>
+        <ExternalLinkIcon size={15} className="text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5" />
+      </Link>
+    </div>
+  );
+
   return (
     <div
       style={OFFICIAL_THEME_VARS}
       className="relative min-h-dvh overflow-x-clip bg-[#05070D] text-[#F5F7FB] selection:bg-indigo-300/25 selection:text-white"
     >
-      {/* 深空月晕、极轻星点与建筑细格纹背景（纯 CSS，零 WebGL 负担） */}
+      {/* 深空月晕与极轻星点（纯 CSS，零 WebGL 负担） */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div
-          className="absolute -top-48 left-1/2 h-[540px] w-[960px] -translate-x-1/2 rounded-full opacity-95 blur-3xl"
+          className="absolute -top-56 left-[58%] h-[620px] w-[1100px] -translate-x-1/2 rounded-full opacity-90 blur-3xl"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 34%, rgba(132, 164, 255, 0.22) 0%, rgba(56, 86, 178, 0.1) 44%, transparent 72%)',
+              'radial-gradient(ellipse at 50% 34%, rgba(132, 164, 255, 0.2) 0%, rgba(56, 86, 178, 0.08) 46%, transparent 72%)',
           }}
         />
-        <div
-          className="absolute right-[-140px] top-[36%] h-[420px] w-[420px] rounded-full opacity-50 blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, rgba(165, 196, 255, 0.13) 0%, transparent 68%)',
-          }}
-        />
-        {/* 极细建筑网格，径向渐隐 */}
-        <div
-          className="absolute inset-0 opacity-[0.2]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.045) 1px, transparent 1px)',
-            backgroundSize: '64px 64px',
-            maskImage: 'radial-gradient(ellipse 72% 54% at 50% 16%, black 12%, transparent 80%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 72% 54% at 50% 16%, black 12%, transparent 80%)',
-          }}
-        />
-        {/* 极细天穹轨道光环与静态微星点 */}
-        <div className="absolute -top-[310px] left-1/2 size-[680px] -translate-x-1/2 rounded-full border border-white/[0.045]" />
+        <div className="absolute -top-[340px] left-[62%] size-[760px] -translate-x-1/2 rounded-full border border-white/[0.04]" />
         {STARFIELD.map((star, idx) => (
           <span
             key={idx}
@@ -153,20 +158,16 @@ export function OfficialPage() {
         ))}
       </div>
 
-      {/* 顶部极简磨砂导航栏 */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#05070D]/76 backdrop-blur-xl">
-        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between px-5 sm:px-8">
+      {/* 顶部导航 */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#05070D]/80 backdrop-blur-xl">
+        <div className={`${WRAP} flex h-16 items-center justify-between gap-4`}>
           <Link to="/official" className="group flex items-center gap-2.5 focus-visible:outline-none">
             <YouHelpMark className="size-7 transition-transform duration-300 group-hover:scale-105" />
-            <div className="flex items-baseline gap-2">
-              <span className="text-[15px] font-semibold tracking-[-0.02em] text-white">YouHelp</span>
-              <span className="hidden rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 font-num text-[10px] font-medium tracking-wide text-slate-400 sm:inline-block">
-                v{version}
-              </span>
-            </div>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-white">YouHelp</span>
+            <span className="num hidden text-[11px] text-slate-500 sm:inline">v{version}</span>
           </Link>
 
-          <nav className="hidden items-center gap-7 text-[13px] text-slate-400 md:flex" aria-label="官网导航">
+          <nav className="hidden items-center gap-8 text-[13px] text-slate-400 md:flex" aria-label="官网导航">
             <a href="#experience" className="transition-colors hover:text-white">
               核心体验
             </a>
@@ -178,19 +179,19 @@ export function OfficialPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <Link
               to={webEntryTo}
-              className="rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
+              className="rounded-full px-3 py-1.5 text-[13px] font-medium text-slate-300 transition-colors hover:text-white"
             >
               {authStatus === 'authenticated' ? 'Web 工作台' : 'Web 端'}
             </Link>
             <a
               href={apkHref}
               download
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F7FB] px-3.5 py-1.5 text-xs font-semibold text-[#060914] shadow-[0_1px_16px_rgba(255,255,255,0.18)] transition-all hover:bg-white hover:shadow-[0_4px_24px_rgba(255,255,255,0.28)] active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F7FB] px-3.5 py-1.5 text-[13px] font-semibold text-[#060914] transition-colors hover:bg-white active:scale-[0.98]"
             >
-              <DownloadCloudIcon size={13} />
+              <DownloadCloudIcon size={14} />
               <span>下载 App</span>
             </a>
           </div>
@@ -198,126 +199,63 @@ export function OfficialPage() {
       </header>
 
       <main className="relative z-10">
-        {/* ============================================================
-            第一幕 · 首屏叙事与雕塑感交互舞台（桌面端一屏黄金构图）
-           ============================================================ */}
-        <section className="mx-auto max-w-5xl px-5 pb-16 pt-11 sm:px-8 sm:pb-20 sm:pt-14 lg:pt-16">
-          <div className="mx-auto max-w-2xl text-center">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-              className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.038] px-3.5 py-1 text-xs text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-            >
-              <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.9)]" />
-              <span className="font-num tabular-nums text-slate-100">v{version}</span>
-              <span className="text-white/20">·</span>
-              <span>轻盈克制的个人学习与生活助手</span>
-            </motion.div>
+        {/* ── 第一幕 · 超大标题 ── */}
+        <section className={`${WRAP} pb-14 pt-14 sm:pb-20 sm:pt-24 lg:pt-28`}>
+          <motion.p {...rise(0)} className="flex items-center gap-2.5 text-[13px] text-slate-400">
+            <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
+            <span className="num text-slate-200">v{version}</span>
+            <span className="h-3 w-px bg-white/15" aria-hidden />
+            <span>轻盈克制的个人学习与生活助手</span>
+          </motion.p>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.05, ease: EASE_OUT_EXPO }}
-              className="mt-5 text-[34px] font-semibold leading-[1.12] tracking-[-0.035em] text-white sm:text-[50px] lg:text-[56px]"
-            >
-              日常学习与生活，
-              <span className="block bg-gradient-to-b from-white via-[#E6EEFF] to-[#8EA3CE] bg-clip-text text-transparent">
-                从此轻盈有序。
-              </span>
-            </motion.h1>
+          <motion.h1
+            {...rise(0.05)}
+            className="mt-6 text-[40px] font-semibold leading-[1.08] tracking-[-0.045em] text-white sm:mt-8 sm:text-[68px] lg:text-[100px] lg:leading-[1.02]"
+          >
+            <span className="block">日常学习与生活，</span>
+            <span className="block text-slate-500">从此轻盈有序。</span>
+          </motion.h1>
 
+          <div className="mt-9 grid gap-9 sm:mt-12 lg:grid-cols-12 lg:items-end lg:gap-12">
             <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.1, ease: EASE_OUT_EXPO }}
-              className="mx-auto mt-4 max-w-xl text-[14.5px] leading-[1.75] text-slate-400 sm:text-[15.5px]"
+              {...rise(0.12)}
+              className="max-w-xl text-[16px] leading-[1.75] text-slate-400 sm:text-[18px] lg:col-span-6"
             >
-              课表、成绩、待办提醒、自定义桌面小组件与
-              <span className="whitespace-nowrap">实用百宝箱</span>，一处直达。
-              <br className="hidden sm:inline" />
-              零广告打扰，<span className="whitespace-nowrap">零教务密码托管</span>，
-              随时随地同样流畅。
+              <span className="text-slate-100">课表、成绩、待办提醒、自定义桌面小组件与实用百宝箱，一处直达。</span>
+              零广告打扰，<span className="whitespace-nowrap">零教务密码托管</span>，随时随地同样流畅。
             </motion.p>
 
-            {/* 双核心主按钮：下载 Android 客户端 + 进入 Web 端 */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.16, ease: EASE_OUT_EXPO }}
-              className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-3.5"
-            >
-              <a
-                href={apkHref}
-                download
-                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#F8FAFC] px-7 text-[15px] font-semibold text-[#050814] shadow-[0_12px_36px_-8px_rgba(220,232,255,0.44),inset_0_1px_0_rgba(255,255,255,1)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_18px_44px_-8px_rgba(220,232,255,0.6)] active:translate-y-0 active:scale-[0.985] sm:w-auto"
-              >
-                <DownloadCloudIcon size={18} className="transition-transform duration-200 group-hover:translate-y-0.5" />
-                <span>下载 Android 客户端</span>
-              </a>
-
-              <Link
-                to={webEntryTo}
-                className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.15] bg-white/[0.048] px-7 text-[15px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.095] active:translate-y-0 active:scale-[0.985] sm:w-auto"
-              >
-                <span>{webEntryLabel}</span>
-                <ExternalLinkIcon
-                  size={15}
-                  className="text-slate-300 transition-transform duration-200 group-hover:translate-x-0.5"
-                />
-              </Link>
+            <motion.div {...rise(0.18)} className="lg:col-span-6 lg:justify-self-end">
+              {ctas}
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-slate-500 lg:justify-end">
+                <span className="num">Android 8.0+ · 官方正式签名 APK · 免费无广告</span>
+                <Link
+                  to="/map"
+                  state={{ fromLogin: true }}
+                  className="inline-flex items-center gap-1.5 text-slate-300 transition-colors hover:text-white"
+                >
+                  <MapIcon size={14} />
+                  <span>免登录体验 3D 实景地图</span>
+                </Link>
+              </div>
             </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.65, delay: 0.24 }}
-              className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-400/90"
-            >
-              <span>Android 8.0+ · 官方正式签名 APK · 免费无广告</span>
-              <span className="hidden text-white/15 sm:inline">|</span>
-              <Link
-                to="/map"
-                state={{ fromLogin: true }}
-                className="inline-flex items-center gap-1 text-slate-300 transition-colors hover:text-white"
-              >
-                <MapIcon size={13} className="text-indigo-300" />
-                <span>免登录体验 3D 实景地图</span>
-              </Link>
-            </motion.div>
-            <p className="mt-2.5 text-[11px] text-slate-500">
-              注：教务直连与部分校园服务目前仅适配广东工业大学，通用课表与个人工具持续完善中。
-            </p>
           </div>
+          <p className="mt-8 border-l border-white/10 pl-3 text-[12px] leading-relaxed text-slate-500">
+            注：教务直连与部分校园服务目前仅适配广东工业大学，通用课表与个人工具持续完善中。
+          </p>
 
-          {/* 精雕产品交互舞台（带顶部钛金高光脊线） */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.2, ease: EASE_OUT_EXPO }}
-            className="mx-auto mt-10 max-w-4xl sm:mt-11"
-          >
-            <div className="relative rounded-[28px] border border-white/[0.11] bg-gradient-to-b from-white/[0.068] via-white/[0.024] to-white/[0.014] p-3 shadow-[0_36px_96px_-28px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl sm:p-4">
-              {/* 1px 顶部高光折射脊线 */}
-              <div
-                className="pointer-events-none absolute inset-x-12 -top-px h-px bg-gradient-to-r from-transparent via-indigo-200/60 to-transparent"
-                aria-hidden="true"
-              />
-
-              {/* 舞台顶部视角切换条（移动端居中单排，桌面端左右呼应） */}
-              <div className="flex items-center justify-center border-b border-white/[0.07] px-2 pb-3 pt-0.5 sm:justify-between">
+          {/* 产品交互舞台 */}
+          <motion.div {...rise(0.24)} className="mt-14 sm:mt-20">
+            <div className="rounded-[28px] border border-white/[0.09] bg-[#0A0E19] p-3 shadow-[0_40px_100px_-40px_rgba(0,0,0,0.9)] sm:p-4">
+              <div className="flex items-center justify-center border-b border-white/[0.06] px-2 pb-3 pt-0.5 sm:justify-between">
                 <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
-                  <span className="size-2.5 rounded-full bg-white/15" />
-                  <span className="size-2.5 rounded-full bg-white/15" />
-                  <span className="size-2.5 rounded-full bg-white/15" />
-                  <span className="ml-2 font-num text-[11px] tracking-wide text-slate-500">youhelp.top</span>
+                  <span className="size-2.5 rounded-full bg-white/12" />
+                  <span className="size-2.5 rounded-full bg-white/12" />
+                  <span className="size-2.5 rounded-full bg-white/12" />
+                  <span className="num ml-2 text-[11px] text-slate-500">youhelp.top</span>
                 </div>
 
-                <div
-                  className="inline-flex rounded-full border border-white/[0.09] bg-black/40 p-1"
-                  role="tablist"
-                  aria-label="产品界面预览"
-                >
+                <div className="inline-flex gap-5" role="tablist" aria-label="产品界面预览">
                   {PREVIEW_TABS.map((t) => {
                     const active = activePreview === t.id;
                     return (
@@ -327,37 +265,26 @@ export function OfficialPage() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setActivePreview(t.id)}
-                        className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-200/70 ${
-                          active ? 'text-[#070B17]' : 'text-slate-400 hover:text-slate-200'
+                        className={`relative flex items-center gap-1.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50 ${
+                          active ? 'text-white' : 'text-slate-500 hover:text-slate-200'
                         }`}
                       >
+                        <span className="num text-[10.5px] text-slate-600">{t.index}</span>
+                        <span>{t.label}</span>
                         {active && (
                           <motion.span
-                            layoutId="official-preview-pill"
-                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                            className="absolute inset-0 rounded-full bg-[#F5F7FB]"
+                            layoutId="official-preview-line"
+                            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                            className="absolute inset-x-0 -bottom-[13px] h-px bg-white"
                           />
                         )}
-                        <span className="relative flex items-center gap-1.5">
-                          <span className={`font-num text-[10px] ${active ? 'text-slate-500' : 'text-slate-600'}`}>
-                            {t.index}
-                          </span>
-                          <span>{t.label}</span>
-                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* 舞台主展示面（三个视角保持严格一致的视觉密度与平衡高度） */}
-              <div className="relative min-h-[268px] overflow-hidden rounded-[20px] bg-gradient-to-br from-[#0B1224] via-[#080D1B] to-[#060913] p-5 sm:min-h-[256px] sm:p-6">
-                <div
-                  className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full opacity-55 blur-3xl"
-                  style={{
-                    background: 'radial-gradient(circle, rgba(139, 172, 255, 0.24) 0%, transparent 70%)',
-                  }}
-                />
+              <div className="relative mt-3 min-h-[268px] overflow-hidden rounded-[20px] bg-[#070B15] p-5 sm:min-h-[256px] sm:p-6">
                 <AnimatePresence mode="wait" initial={false}>
                   {activePreview === 'schedule' && <SchedulePreview key="schedule" />}
                   {activePreview === 'scores' && <ScoresPreview key="scores" />}
@@ -368,197 +295,134 @@ export function OfficialPage() {
           </motion.div>
         </section>
 
-        {/* 极细渐隐分割线 */}
-        <div className="mx-auto h-px max-w-5xl bg-gradient-to-r from-transparent via-white/[0.12] to-transparent" />
-
-        {/* ============================================================
-            第二幕 · 核心体验（4 卡非对称精密 Bento，少即是多）
-           ============================================================ */}
-        <section id="experience" className="mx-auto max-w-5xl px-5 py-18 sm:px-8 sm:py-22">
-          <div className="max-w-xl">
-            <p className="font-num text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-300/85">
-              PERSONAL ASSISTANT
+        {/* ── 第二幕 · 核心体验：编号细线行 ── */}
+        <section id="experience" className={`${WRAP} py-20 sm:py-28`}>
+          <div className="grid gap-5 lg:grid-cols-12 lg:gap-12">
+            <p className="num text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500 lg:col-span-4 lg:pt-4">
+              Personal assistant
             </p>
-            <h2 className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] text-white sm:text-[32px]">
+            <h2 className="text-[32px] font-semibold leading-[1.12] tracking-[-0.035em] text-white sm:text-[48px] lg:col-span-8 lg:text-[60px]">
               克制功能数量，
-              <span className="inline-block">打磨每一次开启。</span>
+              <span className="block text-slate-500">打磨每一次开启。</span>
             </h2>
           </div>
 
-          <div className="mt-9 grid grid-cols-1 gap-4 md:grid-cols-12">
-            {/* 卡 1 · 教务原生直连（7 栏） */}
-            <BentoCard
-              className="md:col-span-7"
-              onMouseMove={handleCardPointer}
-              eyebrow="DIRECT SYNC"
+          <div className="mt-14 border-b border-white/[0.08] sm:mt-20">
+            <Feature
+              index="01"
+              eyebrow="Direct sync"
               title="教务与学业本机直连"
               description="覆盖课表、考试安排、绩点、培养方案学分、体测与四六级记录，支持自定义多尺寸桌面小组件。手机本地直连教务，校园网与移动网络均可丝滑更新。"
             >
-              <div className="mt-6 grid grid-cols-2 gap-2">
-                {[
-                  { label: '课表与倒计时', dot: 'bg-indigo-300' },
-                  { label: '绩点与培养方案', dot: 'bg-sky-300' },
-                  { label: '体测国标算分', dot: 'bg-emerald-300' },
-                  { label: '四六级直同步', dot: 'bg-slate-300' },
-                ].map((tag) => (
-                  <div
-                    key={tag.label}
-                    className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.028] px-2.5 py-2 text-xs text-slate-200 sm:px-3"
-                  >
-                    <span className={`size-1.5 shrink-0 rounded-full ${tag.dot}`} aria-hidden="true" />
-                    <span className="whitespace-nowrap">{tag.label}</span>
-                  </div>
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-[14px] text-slate-200 sm:grid-cols-4">
+                {['课表与倒计时', '绩点与培养方案', '体测国标算分', '四六级直同步'].map((label) => (
+                  <li key={label} className="flex items-center gap-2">
+                    <span className="size-1 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+                    <span className="whitespace-nowrap">{label}</span>
+                  </li>
                 ))}
-              </div>
-            </BentoCard>
+              </ul>
+            </Feature>
 
-            {/* 卡 2 · 3D 大学城地图（5 栏） */}
-            <BentoCard
-              className="md:col-span-5"
-              onMouseMove={handleCardPointer}
-              eyebrow="3D ATLAS"
+            <Feature
+              index="02"
+              eyebrow="3D atlas"
               title="3D 实景地图漫游"
               description="按实时昼夜与天气光影渲染 3D 建筑与街景，教学楼、场馆、食堂与生活设施一键检索定位。"
             >
-              <div className="mt-5 space-y-4">
-                <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-300">
-                  {['昼夜光影', '建筑检索', '一键导航'].map((chip) => (
-                    <span
-                      key={chip}
-                      className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5"
-                    >
-                      {chip}
-                    </span>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between border-t border-white/[0.07] pt-3.5">
-                  <span className="text-xs text-slate-400">支持 Web 端与 App 免登录体验</span>
-                  <Link
-                    to="/map"
-                    state={{ fromLogin: true }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-200 transition-colors hover:text-white"
-                  >
-                    <NavigationIcon size={12} />
-                    <span>立即漫游</span>
-                  </Link>
-                </div>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <p className="text-[14px] text-slate-300">昼夜光影 · 建筑检索 · 一键导航</p>
+                <span className="text-[13px] text-slate-500">支持 Web 端与 App 免登录体验</span>
+                <Link
+                  to="/map"
+                  state={{ fromLogin: true }}
+                  className="inline-flex items-center gap-1.5 text-[14px] font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white"
+                >
+                  <NavigationIcon size={14} />
+                  <span>立即漫游</span>
+                </Link>
               </div>
-            </BentoCard>
+            </Feature>
 
-            {/* 卡 3 · 实操级百宝箱（5 栏） */}
-            <BentoCard
-              className="md:col-span-5"
-              onMouseMove={handleCardPointer}
-              eyebrow="TOOLBOX"
+            <Feature
+              index="03"
+              eyebrow="Toolbox"
               title="实操级效率百宝箱"
               description="告别只给官网公告栏的无效跳转。学生邮箱、正版软件授权、文献免 VPN 检索与高频生活服务均配分步指引与一键直达。"
             >
-              <div className="mt-6 flex flex-wrap items-center gap-2 font-num text-[11px]">
-                <span className="rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-emerald-300">
+              <ul className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[14px] text-slate-300">
+                <li className="flex items-center gap-2">
+                  <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                   公网直达
-                </span>
-                <span className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-amber-200">
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="size-1.5 rounded-full bg-amber-300" aria-hidden="true" />
                   仅校园网标注
-                </span>
-                <span className="rounded-md border border-white/[0.1] bg-white/[0.035] px-2.5 py-0.5 text-slate-300">
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="size-1.5 rounded-full bg-slate-400" aria-hidden="true" />
                   一键复制微信号
-                </span>
-              </div>
-            </BentoCard>
+                </li>
+              </ul>
+            </Feature>
 
-            {/* 卡 4 · 零密码隐私安全架构（7 栏） */}
-            <BentoCard
+            <Feature
               id="security"
-              className="md:col-span-7"
-              onMouseMove={handleCardPointer}
-              eyebrow="PRIVACY BY ARCHITECTURE"
+              index="04"
+              eyebrow="Privacy by architecture"
               title="零密码托管与硬件级凭证加密"
               description="教务与统一身份认证全程在手机本地直连完成，YouHelp 服务器从不接触、不存储你的教务密码。客户端采用 AndroidKeyStore 硬件加密并默认开启会话「用完即焚」。"
             >
-              <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-white/[0.09] bg-black/40 px-3.5 py-2.5 text-xs">
+              <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.09] bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <p className="flex items-center gap-2 text-[12px] text-slate-400">
                     <span>官方正式签名 APK · SHA-256 指纹</span>
-                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-num text-[10px] text-slate-300">
-                      v{version}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate font-mono text-[11px] text-slate-200">{apkSha256}</p>
+                    <span className="num text-slate-300">v{version}</span>
+                  </p>
+                  <p className="mt-1.5 break-all font-mono text-[12px] leading-relaxed text-slate-200">{apkSha256}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void copySha256()}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.14] bg-white/[0.055] px-3 py-1.5 text-[11px] font-medium text-slate-100 transition-colors hover:border-white/28 hover:bg-white/[0.12]"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-full border border-white/[0.16] px-3.5 py-2 text-[12.5px] font-medium text-slate-100 transition-colors hover:border-white/35 hover:bg-white/[0.05] sm:self-center"
                 >
-                  {copiedSha ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+                  {copiedSha ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
                   <span>{copiedSha ? '已复制' : '复制指纹'}</span>
                 </button>
               </div>
-            </BentoCard>
+            </Feature>
           </div>
         </section>
 
-        {/* 极细渐隐分割线 */}
-        <div className="mx-auto h-px max-w-5xl bg-gradient-to-r from-transparent via-white/[0.12] to-transparent" />
-
-        {/* ============================================================
-            第三幕 · 极简收束行动区 + 页脚
-           ============================================================ */}
-        <section className="relative mx-auto max-w-5xl px-5 py-20 text-center sm:px-8 sm:py-24">
-          <div
-            className="pointer-events-none absolute left-1/2 top-1/2 h-56 w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60 blur-3xl"
-            style={{
-              background: 'radial-gradient(ellipse, rgba(132, 164, 255, 0.16) 0%, transparent 70%)',
-            }}
-            aria-hidden="true"
-          />
-          <div className="relative">
-            <p className="font-num text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-300/75">
-              GET STARTED
+        {/* ── 第三幕 · 收尾行动区 ── */}
+        <section className={`${WRAP} pb-24 pt-8 sm:pb-32 sm:pt-12`}>
+          <p className="num text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">Get started</p>
+          <h2 className="mt-5 text-[40px] font-semibold leading-[1.06] tracking-[-0.045em] text-white sm:text-[68px] lg:text-[92px]">
+            手机直连，
+            <span className="block text-slate-500">浏览器同步。</span>
+          </h2>
+          <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-12">
+            <p className="max-w-lg text-[16px] leading-[1.75] text-slate-400 sm:text-[17px] lg:col-span-6">
+              在 Android 上获得完整的教务直连与本地提醒；在电脑浏览器上，打开 Web 端即刻同步查看。
             </p>
-            <h2 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-white sm:text-4xl">
-              手机直连，浏览器同步。
-            </h2>
-            <p className="mx-auto mt-3.5 max-w-lg text-sm leading-[1.8] text-slate-400">
-              在 Android 上获得完整的教务直连与本地提醒；
-              <br className="hidden sm:inline" />
-              在电脑浏览器上，打开 Web 端即刻同步查看。
-            </p>
-
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-3.5">
-              <a
-                href={apkHref}
-                download
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F8FAFC] px-7 text-[15px] font-semibold text-[#050814] shadow-[0_10px_32px_-8px_rgba(220,232,255,0.42)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:translate-y-0 sm:w-auto"
-              >
-                <DownloadCloudIcon size={17} />
-                <span>下载 Android 客户端</span>
-              </a>
-              <Link
-                to={webEntryTo}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.15] bg-white/[0.048] px-7 text-[15px] font-medium text-white transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.095] active:translate-y-0 sm:w-auto"
-              >
-                <span>{webEntryLabel}</span>
-                <ExternalLinkIcon size={15} className="text-slate-300" />
-              </Link>
-            </div>
+            <div className="lg:col-span-6 lg:justify-self-end">{ctas}</div>
           </div>
         </section>
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.07]">
-        <div className="mx-auto max-w-5xl px-5 py-7 text-xs text-slate-400 sm:px-8">
-          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+        <div className={`${WRAP} py-8 text-[13px] text-slate-400`}>
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
               <YouHelpMark className="size-5 opacity-95" />
               <span className="font-medium text-slate-200">YouHelp</span>
               <span className="text-white/15">·</span>
-              <span className="font-num">youhelp.top</span>
+              <span className="num">youhelp.top</span>
               <span className="text-white/15">·</span>
-              <span className="font-num tabular-nums text-slate-500">v{version}</span>
+              <span className="num text-slate-500">v{version}</span>
             </div>
 
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-6">
               <a href={apkHref} download className="transition-colors hover:text-white">
                 下载 APK
               </a>
@@ -570,7 +434,7 @@ export function OfficialPage() {
               </Link>
             </div>
           </div>
-          <p className="mt-3 border-t border-white/[0.05] pt-3 text-center text-[11px] text-slate-500 sm:text-left">
+          <p className="mt-5 border-t border-white/[0.05] pt-5 text-[12px] text-slate-500">
             说明：YouHelp 定位为轻量化个人助手，当前教务直连与校园专属模块仅适配广东工业大学。
           </p>
         </div>
@@ -592,44 +456,38 @@ function YouHelpMark({ className = 'size-7' }: { className?: string }) {
   );
 }
 
-function BentoCard({
+/** 一条核心体验：编号 · 标题 · 说明，细线分隔（电脑上三栏，手机上竖排） */
+function Feature({
   id,
-  className = '',
+  index,
   eyebrow,
   title,
   description,
-  onMouseMove,
   children,
 }: {
   id?: string;
-  className?: string;
+  index: string;
   eyebrow: string;
   title: string;
   description: string;
-  onMouseMove: (e: MouseEvent<HTMLElement>) => void;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <article
       id={id}
-      onMouseMove={onMouseMove}
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.09] bg-white/[0.028] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-colors duration-300 hover:border-white/[0.17] hover:bg-white/[0.044] sm:p-7 ${className}`}
+      className="grid scroll-mt-24 gap-4 border-t border-white/[0.08] py-10 sm:py-14 lg:grid-cols-12 lg:gap-12"
     >
-      {/* 桌面端细腻光标高光（纯 CSS 变量驱动，零 React 重渲染） */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-        style={{
-          background:
-            'radial-gradient(280px circle at var(--spot-x, 50%) var(--spot-y, 0%), rgba(160, 190, 255, 0.11), transparent 72%)',
-        }}
-        aria-hidden="true"
-      />
-      <div className="relative">
-        <p className="font-num text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">{eyebrow}</p>
-        <h3 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-white sm:text-[20px]">{title}</h3>
-        <p className="mt-2.5 text-[13.5px] leading-[1.75] text-slate-400">{description}</p>
+      <div className="lg:col-span-4">
+        <p className="num flex items-baseline gap-3 text-slate-500">
+          <span className="text-[13px] text-slate-300">{index}</span>
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.22em]">{eyebrow}</span>
+        </p>
+        <h3 className="mt-3 text-[24px] font-semibold leading-[1.25] tracking-[-0.025em] text-white sm:text-[30px]">{title}</h3>
       </div>
-      {children && <div className="relative">{children}</div>}
+      <div className="lg:col-span-8 lg:pt-8">
+        <p className="max-w-2xl text-[15px] leading-[1.85] text-slate-400 sm:text-[16px]">{description}</p>
+        {children && <div className="mt-7">{children}</div>}
+      </div>
     </article>
   );
 }
@@ -645,16 +503,16 @@ function SchedulePreview() {
     >
       <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5 sm:col-span-5">
         <div>
-          <span className="font-num text-[11px] text-indigo-300">第 13 周 · 星期三</span>
+          <span className="num text-[11px] text-indigo-300">第 13 周 · 星期三</span>
           <div className="mt-3 flex items-baseline gap-2.5">
-            <span className="font-num text-4xl font-semibold tracking-tight text-white tabular-nums">23°</span>
+            <span className="num text-4xl font-semibold tracking-tight text-white ">23°</span>
             <span className="text-sm text-slate-300">晴朗微风</span>
           </div>
           <p className="mt-1.5 text-xs text-slate-400">今日 3 节课程 · 1 项待办提醒</p>
         </div>
         <div className="mt-6 flex items-center gap-2 rounded-xl border border-indigo-300/20 bg-indigo-400/10 px-3 py-2 text-xs text-indigo-200">
           <ClockIcon size={13} />
-          <span className="font-num tabular-nums">下一节 · 18 分钟后开课</span>
+          <span className="num ">下一节 · 18 分钟后开课</span>
         </div>
       </div>
 
@@ -674,7 +532,7 @@ function SchedulePreview() {
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-white">{c.name}</p>
-              <p className="mt-0.5 font-num text-xs text-slate-400 tabular-nums">
+              <p className="mt-0.5 num text-xs text-slate-400 ">
                 {c.time} · {c.room}
               </p>
             </div>
@@ -707,13 +565,13 @@ function ScoresPreview() {
             <ScoreIcon size={13} className="text-indigo-300" />
             <span>平均学分绩点</span>
           </span>
-          <p className="mt-3 font-num text-4xl font-semibold tracking-tight text-white tabular-nums">
+          <p className="mt-3 num text-4xl font-semibold tracking-tight text-white ">
             3.86
             <span className="ml-1.5 text-sm font-normal text-slate-500">/ 5.0</span>
           </p>
         </div>
         <div className="mt-6 space-y-1.5">
-          <div className="flex justify-between font-num text-xs text-slate-400 tabular-nums">
+          <div className="flex justify-between num text-xs text-slate-400 ">
             <span>培养方案进度</span>
             <span className="text-slate-200">96.5 / 160 学分</span>
           </div>
@@ -735,7 +593,7 @@ function ScoresPreview() {
             className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5"
           >
             <span className="text-xs text-slate-400">{item.label}</span>
-            <p className="mt-1.5 font-num text-2xl font-semibold text-white tabular-nums">
+            <p className="mt-1.5 num text-2xl font-semibold text-white ">
               {item.value}
               <span className="ml-1 text-xs font-normal text-slate-500">{item.unit}</span>
             </p>
@@ -798,14 +656,14 @@ function ToolboxPreview() {
               </span>
             </div>
             <p className="mt-1.5 text-xs text-slate-400">{card.meta}</p>
-            <p className="mt-2 font-num text-[11px] text-indigo-200/80">{card.action}</p>
+            <p className="mt-2 num text-[11px] text-indigo-200/80">{card.action}</p>
           </div>
         ))}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px] text-slate-400">
         <span>已收录多项高频实操指南与直达入口 · 告别部门通告栏</span>
-        <span className="font-num text-slate-300">全部实测核验</span>
+        <span className="num text-slate-300">全部实测核验</span>
       </div>
     </motion.div>
   );

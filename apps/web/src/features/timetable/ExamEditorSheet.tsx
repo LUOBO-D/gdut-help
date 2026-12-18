@@ -2,6 +2,7 @@ import { examInputSchema, today, type Exam, type ExamInput } from '@gduthelp/sha
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
+import { DateTimeField } from '../../components/DateTimeField';
 import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
@@ -91,36 +92,37 @@ function ExamForm({ exam, onClose }: { exam?: Exam; onClose: () => void }) {
         />
       </Field>
 
-      <div className="grid grid-cols-3 gap-2.5">
-        <Field label="考试日期" className="col-span-3 sm:col-span-1">
-          <input
-            className="field"
+      <div className="grid grid-cols-2 gap-2.5">
+        <Field label="考试日期" className="col-span-2">
+          <DateTimeField
             type="date"
             value={examDate}
-            onChange={(e) => {
-              setExamDate(e.target.value);
+            clearable={false}
+            placeholder="选择日期"
+            onChange={(v) => {
+              setExamDate(v);
               setError(null);
             }}
           />
         </Field>
         <Field label="开始时间">
-          <input
-            className="field"
+          <DateTimeField
             type="time"
             value={startTime}
-            onChange={(e) => {
-              setStartTime(e.target.value);
+            clearable={false}
+            onChange={(v) => {
+              setStartTime(v);
               setError(null);
             }}
           />
         </Field>
         <Field label="结束时间">
-          <input
-            className="field"
+          <DateTimeField
             type="time"
             value={endTime}
-            onChange={(e) => {
-              setEndTime(e.target.value);
+            clearable={false}
+            onChange={(v) => {
+              setEndTime(v);
               setError(null);
             }}
           />

@@ -14,14 +14,14 @@ export function Field({
 }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-sm text-fg-muted">{label}</span>
+      <span className="mb-1.5 block text-callout text-fg-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-fg-muted">{hint}</span>}
+      {hint && <span className="mt-1 block text-caption text-fg-subtle">{hint}</span>}
     </label>
   );
 }
 
-/** 一组可单选/多选的小圆角按钮 */
+/** 一组可单选/多选的小圆角按钮：没选是安静的分组底色，选中是墨色 */
 export function Chip({
   active,
   onClick,
@@ -38,8 +38,8 @@ export function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
-        active ? 'border-transparent bg-accent text-accent-fg' : 'border-current/20 text-fg'
+      className={`rounded-full px-3.5 py-1.5 text-callout transition-colors ${
+        active ? 'bg-fg font-medium text-fg-inverse' : 'bg-group text-fg-muted hover:text-fg'
       } ${className}`}
     >
       {children}

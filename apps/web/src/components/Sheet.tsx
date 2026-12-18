@@ -40,7 +40,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center xl:items-center">
           <motion.div
-            className="absolute inset-0 bg-black/30"
+            className="absolute inset-0 bg-black/35"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -50,7 +50,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className="glass-thick relative flex max-h-[88dvh] w-full max-w-lg flex-col rounded-b-none! xl:rounded-b-[var(--radius-card)]!"
+            className="modal-surface relative flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-[28px] xl:rounded-[28px]"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -66,14 +66,19 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
               className="flex shrink-0 cursor-grab touch-none items-center justify-between px-5 pb-2 pt-3"
               onPointerDown={(e) => drag.start(e)}
             >
-              <span className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-current opacity-25 xl:hidden" />
-              <h2 className="pt-2 text-lg font-semibold">{title}</h2>
-              <button type="button" onClick={onClose} className="-mr-2 mt-1 rounded-full p-2 text-fg-muted" aria-label="关闭">
-                <XIcon size={20} />
+              <span className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 rounded-full bg-fg opacity-20 xl:hidden" />
+              <h2 className="pt-2.5 text-[19px] font-semibold leading-7">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                className="-mr-1 mt-1.5 grid size-9 place-items-center rounded-full bg-group text-fg-muted transition-colors hover:text-fg"
+                aria-label="关闭"
+              >
+                <XIcon size={17} />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
-            {footer && <div className="shrink-0 border-t border-current/10 px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">{footer}</div>}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+            {footer && <div className="shrink-0 border-t border-hairline px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">{footer}</div>}
           </motion.div>
         </div>
       )}

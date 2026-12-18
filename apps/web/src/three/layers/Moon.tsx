@@ -52,12 +52,14 @@ export function Moon({ active, instant }: { active: boolean; instant: boolean })
   });
 
   return (
-    <group ref={group} position={[view.width * 0.24, view.height * 0.3, Z]}>
-      <sprite ref={halo} scale={5} renderOrder={1}>
+    // 放在页头那一行的正中略偏右：左边是日期小字，右边是图标按钮（夜里按钮是白的，压在月亮上会看不见）。
+    // 往右的入口天空会往左转一点（three/Rig.tsx），月亮跟着往左挪，也不会压到按钮。
+    <group ref={group} position={[view.width * 0.12, view.height * 0.44, Z]}>
+      <sprite ref={halo} scale={3.6} renderOrder={1}>
         <spriteMaterial map={glow} color="#aebfff" transparent depthWrite={false} blending={AdditiveBlending} />
       </sprite>
       <mesh renderOrder={1}>
-        <planeGeometry args={[1.5, 1.5]} />
+        <planeGeometry args={[0.95, 0.95]} />
         <shaderMaterial
           ref={disc}
           uniforms={uniforms}

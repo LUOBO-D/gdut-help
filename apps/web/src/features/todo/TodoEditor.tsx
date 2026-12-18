@@ -14,16 +14,23 @@ import {
 } from '@gduthelp/shared';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
-import { XIcon } from '../../components/icons';
+import { ROW_LIST } from '../../components/ContentSheet';
+import { DateTimeField } from '../../components/DateTimeField';
+import { Field } from '../../components/Field';
+import { BellIcon, XIcon } from '../../components/icons';
 import { Sheet } from '../../components/Sheet';
+import { Segmented } from '../../components/TextTabs';
 import { ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { useTimetable } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
 import { useNow } from '../../lib/use-now';
 import { at, fromLocalInput, toLocalInput } from './datetime';
+import { QuietChip } from '../food/ui';
 import { useDeleteTodo, useSaveTodo } from './mutations';
+
+/** 与 components/Field 的标签同一级 */
+const LABEL = 'mb-1.5 text-callout text-fg-muted';
 
 const OFFSETS = [
   { minutes: 0, label: '截止时' },
@@ -98,74 +105,77 @@ function TodoForm({ todo, onDone }: { todo: Todo | null; onDone: () => void }) {
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-5 pb-2">
       <Field label="要做什么">
         <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="如：交高数作业" autoFocus />
       </Field>
 
-      <Field label="截止时间（可选）">
-        <input className="field" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
-      </Field>
-      <div className="-mt-2 flex flex-wrap gap-1.5">
-        {DUE_PRESETS.map((p) => (
-          <Chip key={p.label} active={false} onClick={() => setDue(toLocalInput(p.value()))}>
-            {p.label}
-          </Chip>
-        ))}
-        {due && (
-          <Chip active={false} onClick={() => setDue('')}>
-            不设截止
-          </Chip>
-        )}
+      <div>
+        <p className={LABEL}>截止时间（可选）</p>
+        <DateTimeField value={due} onChange={setDue} placeholder="不设截止" aria-label="截止时间" />
+        <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
+          {DUE_PRESETS.map((p) => {
+            const v = toLocalInput(p.value());
+            return (
+              <QuietChip key={p.label} active={due === v} onClick={() => setDue(v)}>
+                <span className="num">{p.label}</span>
+              </QuietChip>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-3">
         <div>
-          <p className="mb-1.5 text-sm text-fg-muted">优先级</p>
-          <div className="flex flex-wrap gap-1.5">
-            {[1, 2, 3, 4].map((p) => (
-              <Chip key={p} active={priority === p} onClick={() => setPriority(p)}>
-                {PRIORITY_LABEL[p]}
-              </Chip>
-            ))}
-          </div>
+          <p className={LABEL}>优先级</p>
+          <Segmented
+            stretch
+            label="优先级"
+            layoutId="todo-priority-seg"
+            value={String(priority)}
+            onChange={(v) => setPriority(Number(v))}
+            items={[1, 2, 3, 4].map((p) => ({ id: String(p), label: PRIORITY_LABEL[p] }))}
+          />
         </div>
         <div>
-          <p className="mb-1.5 text-sm text-fg-muted">重复周期</p>
-          <div className="flex flex-wrap gap-1.5">
-            {TODO_REPEATS.map((r) => (
-              <Chip key={r} active={repeat === r} onClick={() => setRepeat(r)}>
-                {TODO_REPEAT_LABELS[r]}
-              </Chip>
-            ))}
-          </div>
+          <p className={LABEL}>重复</p>
+          <Segmented
+            stretch
+            label="重复周期"
+            layoutId="todo-repeat-seg"
+            value={repeat}
+            onChange={setRepeat}
+            items={TODO_REPEATS.map((r) => ({ id: r, label: TODO_REPEAT_LABELS[r] }))}
+          />
         </div>
       </div>
 
       <div>
-        <p className="mb-1.5 text-sm text-fg-muted">
-          提醒（最多 {MAX_REMINDERS} 个）
-          {!dueIso && ' · 设置截止时间后可选「提前提醒」'}
-        </p>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <p className="text-callout text-fg-muted">
+            提醒 <span className="num text-fg-subtle">（最多 {MAX_REMINDERS} 个）</span>
+          </p>
+          {dueIso && (
+            <button
+              type="button"
+              onClick={applySmartReminders}
+              className="-mr-1.5 rounded-lg px-1.5 py-1 text-caption font-medium text-accent hover:opacity-80"
+            >
+              智能安排（避开上课和深夜）
+            </button>
+          )}
+        </div>
+        {!dueIso && <p className="mb-2 text-caption text-fg-subtle">设置截止时间后可选「提前提醒」</p>}
         {dueIso && (
           <div className="mb-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={applySmartReminders}
-                className="surface-subtle surface-subtle-hover rounded-full px-3 py-1 text-xs font-medium text-accent"
-              >
-                ✦ 智能计算提醒（避开上课和深夜）
-              </button>
-            </div>
-            {smartHint && <p className="text-xs text-fg-muted">{smartHint}</p>}
+            {smartHint && <p className="text-caption text-fg-muted">{smartHint}</p>}
             <div className="flex flex-wrap gap-1.5">
               {OFFSETS.map((o) => {
                 const active = offsets.includes(o.minutes);
                 const fire = reminderFireAt({ offsetMinutes: o.minutes }, dueIso)!;
                 const past = fire < now && !sentTimes.has(fire.toISOString());
                 return (
-                  <Chip
+                  <QuietChip
                     key={o.minutes}
                     active={active}
                     onClick={() => setOffsets(active ? offsets.filter((m) => m !== o.minutes) : count < MAX_REMINDERS ? [...offsets, o.minutes] : offsets)}
@@ -173,26 +183,42 @@ function TodoForm({ todo, onDone }: { todo: Todo | null; onDone: () => void }) {
                   >
                     {o.label}
                     {past && active ? '（已过）' : ''}
-                  </Chip>
+                  </QuietChip>
                 );
               })}
             </div>
           </div>
         )}
-        {customs.map((c, i) => (
-          <div key={i} className="mb-1.5 flex items-center gap-2 text-sm">
-            <span className="flex-1">{formatWhen(new Date(c), now)}</span>
-            <button type="button" aria-label="删除这个提醒" className="p-1 text-fg-muted" onClick={() => setCustoms(customs.filter((_, j) => j !== i))}>
-              <XIcon size={16} />
-            </button>
-          </div>
-        ))}
+        {customs.length > 0 && (
+          <ul className={`${ROW_LIST} mb-2`}>
+            {customs.map((c, i) => (
+              <li key={i} className="flex min-h-10 items-center gap-2">
+                <BellIcon size={14} className="shrink-0 text-fg-muted" />
+                <span className="num flex-1 text-callout">{formatWhen(new Date(c), now)}</span>
+                <button
+                  type="button"
+                  aria-label="删除这个提醒"
+                  className="grid size-8 place-items-center rounded-full text-fg-muted hover:bg-group hover:text-fg"
+                  onClick={() => setCustoms(customs.filter((_, j) => j !== i))}
+                >
+                  <XIcon size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {count < MAX_REMINDERS && (
           <div className="flex gap-2">
-            <input className="field h-11 flex-1 py-0" type="datetime-local" value={customDraft} onChange={(e) => setCustomDraft(e.target.value)} aria-label="自定义提醒时间" />
+            <DateTimeField
+              className="min-w-0 flex-1"
+              value={customDraft}
+              onChange={setCustomDraft}
+              placeholder="自定义提醒时间"
+              aria-label="自定义提醒时间"
+            />
             <Button
               variant="ghost"
-              className="h-11 shrink-0 px-4 text-sm"
+              className="shrink-0 px-4 text-callout"
               disabled={!customDraft}
               onClick={() => {
                 setCustoms([...customs, customDraft]);
@@ -203,14 +229,14 @@ function TodoForm({ todo, onDone }: { todo: Todo | null; onDone: () => void }) {
             </Button>
           </div>
         )}
-        <p className="mt-1.5 text-xs text-fg-muted">到点会发站内通知，并按「我的 → 提醒设置」发送浏览器推送和邮件。已经过去的时间不会再提醒。</p>
+        <p className="mt-2 text-caption text-fg-subtle">到点会发站内通知，并按「我的 → 提醒设置」发送浏览器推送和邮件。已经过去的时间不会再提醒。</p>
       </div>
 
       <Field label="备注（可选）">
         <textarea className="field min-h-20 resize-y" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       </Field>
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-caption text-danger">{error}</p>}
       <div className="flex gap-3 pt-1">
         {todo && (
           <Button

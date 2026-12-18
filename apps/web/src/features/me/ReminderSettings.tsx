@@ -1,15 +1,13 @@
 import { CLASS_REMIND_OPTIONS, type DeliveryResult } from '@gduthelp/shared';
 import { useMutation } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button } from '../../components/Button';
-import { Chip } from '../../components/Field';
-import { GlassCard } from '../../components/GlassCard';
-import { Switch } from '../../components/Switch';
+import { ROW_LIST, Section } from '../../components/ContentSheet';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { isNative } from '../../lib/platform';
 import { disablePush, enablePush, PUSH_STATE_TEXT, pushState, type PushState } from '../../lib/push';
 import { toast } from '../../lib/toast-store';
+import { Footnote, OptionGroup, RowBlock, SettingsRow, ToggleRow } from './settings-ui';
 import { useUpdateProfile } from './useUpdateProfile';
 
 // 只有 App 里才加载，网页端不下载本地通知插件
@@ -21,6 +19,7 @@ function describe(r: DeliveryResult): string {
   return `站内通知已写入；${push}；${email}。`;
 }
 
+/** 提醒与通知：一个分区，推送 / 邮件 / 饭点 / 课前提醒 / 测试 */
 export function ReminderSettings() {
   const remindByEmail = useAuth((s) => s.user?.remindByEmail ?? true);
   const remindMeal = useAuth((s) => s.user?.remindMeal ?? false);
@@ -60,57 +59,76 @@ export function ReminderSettings() {
   };
 
   return (
-    <GlassCard className="p-5">
-      <h2 className="text-[15px] font-semibold">提醒设置</h2>
-      <p className="mt-1 text-sm text-fg-muted">待办与课前提醒到点时，会写入站内通知并同步到本地/推送渠道</p>
-      <div className="mt-3 divide-y divide-current/10">
+    <Section title="提醒与通知">
+      <ul className={ROW_LIST}>
         {isNative ? (
-          <Suspense fallback={<p className="py-3 text-sm text-fg-muted">检测中…</p>}>
+          <Suspense fallback={<li className="py-3 text-callout text-fg-muted">检测中…</li>}>
             <NativeNotifySettings />
           </Suspense>
         ) : (
-          <Switch
-            label="浏览器推送"
+          <ToggleRow
+            title="浏览器推送"
             description={busy ? '处理中…' : push ? PUSH_STATE_TEXT[push] : '检测中…'}
             checked={push === 'enabled'}
             onChange={(v) => canToggle && !busy && void togglePush(v)}
           />
         )}
-        <Switch
-          label="邮件提醒"
+        <ToggleRow
+          title="邮件提醒"
           description={
-            isNative
-              ? `发送到 ${email}。App 已经用手机本地通知提醒，邮件是额外的一份，可以关掉`
-              : `发送到 ${email}。安卓手机上浏览器推送常常收不到，建议保持开启`
+            <>
+              发到 <span className="num">{email}</span>
+              <span className="block">
+                {isNative ? 'App 已用手机本地通知提醒，邮件是额外一份，可以关掉' : '安卓上浏览器推送常收不到，建议开着'}
+              </span>
+            </>
           }
           checked={remindByEmail}
           onChange={(v) => update.mutate({ remindByEmail: v })}
         />
-        <Switch
-          label="饭点推荐推送"
-          description="每天午饭（11:30）与晚饭（17:20）前推送一条结合天气和课表的餐食推荐"
+        <ToggleRow
+          title="饭点推荐"
+          description={
+            <>
+              午饭 <span className="num">11:30</span>、晚饭 <span className="num">17:20</span> 前推一条，结合天气和课表
+            </>
+          }
           checked={remindMeal}
           onChange={(v) => update.mutate({ remindMeal: v })}
         />
-        <div className="py-3">
-          <p className="text-[15px] font-medium">课前自动提醒</p>
-          <p className="mt-0.5 text-xs text-fg-muted">
-            {isNative ? '提前写入手机本地通知，断网也能提醒教室和节次' : '上课前通过站内通知 / 浏览器推送 / 邮件提醒教室与节次'}
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {CLASS_REMIND_OPTIONS.map((mins) => (
-              <Chip key={mins} active={classRemindMinutes === mins} onClick={() => setClassRemind(mins)} className="text-xs">
-                {mins === 0 ? '关闭' : `提前 ${mins} 分钟`}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      </div>
-      <Button variant="ghost" className="mt-3 w-full" loading={test.isPending} onClick={() => test.mutate()}>
-        发送一条测试提醒
-      </Button>
-      {test.data && <p className="mt-2 text-sm text-fg-muted">{describe(test.data)}</p>}
-      {test.error && <p className="mt-2 text-sm text-danger">{test.error instanceof ApiError ? test.error.message : '发送失败'}</p>}
-    </GlassCard>
+        <RowBlock
+          title="课前提醒"
+          description={isNative ? '提前写进手机本地通知，断网也能提醒教室和节次' : '上课前用站内通知 / 浏览器推送 / 邮件提醒教室与节次'}
+        >
+          <OptionGroup
+            label="课前自动提醒"
+            layoutId="me-class-remind"
+            value={classRemindMinutes}
+            options={CLASS_REMIND_OPTIONS.map((mins) => ({
+              value: mins as number,
+              label: mins === 0 ? '关闭' : <span className="num">提前 {mins} 分</span>,
+            }))}
+            onChange={setClassRemind}
+          />
+        </RowBlock>
+        <SettingsRow
+          title="发一条测试提醒"
+          description={
+            test.error ? (
+              <span className="text-danger">{test.error instanceof ApiError ? test.error.message : '发送失败'}</span>
+            ) : test.data ? (
+              describe(test.data)
+            ) : (
+              '检查站内通知、推送和邮件是否都能收到'
+            )
+          }
+          value="发送"
+          action
+          loading={test.isPending}
+          onClick={() => test.mutate()}
+        />
+      </ul>
+      <Footnote>待办和课前提醒到点时，会写入站内通知，并同步到手机本地通知或推送渠道。</Footnote>
+    </Section>
   );
 }

@@ -7,8 +7,8 @@ import {
   type CourseGrade,
 } from '@gduthelp/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { motion } from 'motion/react';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Segmented } from '../../components/TextTabs';
 import { api } from '../../lib/api';
 import { jwCetScoresPayload, JwLoginRequired, loginToJw } from '../../lib/jw';
 import { isNative } from '../../lib/platform';
@@ -29,7 +29,6 @@ import {
   syncGradesFromSchool,
 } from '../../lib/scores-sync';
 import { toast } from '../../lib/toast-store';
-import { spring } from '../../motion/presets';
 import { CetEditorSheet, type CetDraft } from './CetEditorSheet';
 import { CetPanel } from './CetPanel';
 import { CreditPlanEditorSheet } from './CreditPlanEditorSheet';
@@ -38,6 +37,7 @@ import { CurrentFitnessEditorSheet } from './CurrentFitnessEditorSheet';
 import { CurrentFitnessPanel } from './CurrentFitnessPanel';
 import { GpaPanel } from './GpaPanel';
 import { GradeEditorSheet, type GradeDraft } from './GradeEditorSheet';
+import { Dot } from './score-ui';
 
 const GradeImportSheet = lazy(() =>
   import('./GradeImportSheet').then((m) => ({ default: m.GradeImportSheet })),
@@ -47,6 +47,12 @@ export type ScoresSubTab = 'gpa' | 'credits' | 'fitness' | 'cet';
 const TAB_STORAGE_KEY = 'gduthelp-scores-tab';
 const EMPTY_GRADES: CourseGrade[] = [];
 const EMPTY_CET: CetRecord[] = [];
+const SUB_TABS = [
+  { id: 'gpa', label: '绩点' },
+  { id: 'credits', label: '学分' },
+  { id: 'fitness', label: '体测' },
+  { id: 'cet', label: '四六级' },
+] as const satisfies readonly { id: ScoresSubTab; label: string }[];
 
 function readSavedSubTab(): ScoresSubTab {
   try {
@@ -69,7 +75,8 @@ interface ScoresContentProps {
 
 /**
  * 成绩与学业进度统一内容区（位于「学业 → 成绩」下）：
- * 简洁全宽 4 段切换（绩点 · 学分 · 体测 · 四六级），操作收拢至各自卡片内部，消除重复工具栏。
+ * 一个二级分段切换（绩点 · 学分 · 体测 · 四六级）+ 各面板的若干 Section。
+ * 由 TimetablePage 放进它的 ContentSheet，这里不自带内容页、页头或外层卡片。
  */
 export function ScoresContent({ requestedSub = null, onSubChange }: ScoresContentProps) {
   const qc = useQueryClient();
@@ -256,58 +263,31 @@ export function ScoresContent({ requestedSub = null, onSubChange }: ScoresConten
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* 全宽整齐 4 段子切换：绩点 · 学分 · 体测 · 四六级（零换行挤压、零重复外层按钮） */}
-      <div className="glass-thin grid grid-cols-4 rounded-full p-1" role="tablist" aria-label="成绩与学业进度视图">
-        {(
-          [
-            { id: 'gpa', label: '绩点' },
-            { id: 'credits', label: '学分' },
-            { id: 'fitness', label: '体测' },
-            { id: 'cet', label: '四六级' },
-          ] as const
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchTab(item.id)}
-              className={`relative rounded-full py-1.5 text-xs font-medium transition-colors ${
-                active ? 'font-semibold text-accent-fg' : 'text-fg-muted'
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="scores-sub-pill"
-                  transition={spring.snappy}
-                  className="absolute inset-0 rounded-full bg-accent shadow-sm"
-                />
-              )}
-              <span className="relative">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 安卓端轻盈单行自动刷新开关（仅在支持自动静默刷新的绩点/体测页展示） */}
-      {isNative && (tab === 'gpa' || tab === 'fitness') && (
-        <div className="flex justify-end px-1">
+    <div className="space-y-6">
+      {/* 二级切换：绩点 · 学分 · 体测 · 四六级；安卓端右侧附一个「进页自动刷新」开关 */}
+      <div className="flex items-center gap-3">
+        <Segmented
+          items={SUB_TABS}
+          value={tab}
+          onChange={switchTab}
+          layoutId="scores-sub-seg"
+          label="成绩与学业进度视图"
+          stretch
+          className="min-w-0 flex-1 xl:max-w-md xl:flex-none"
+        />
+        {isNative && (tab === 'gpa' || tab === 'fitness') && (
           <button
             type="button"
             onClick={toggleAutoSync}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:text-fg"
+            aria-pressed={autoSync}
+            aria-label={autoSync ? '进页自动刷新已开启，点按暂停' : '自动刷新已暂停，点按开启'}
+            className="inline-flex shrink-0 items-center gap-1.5 text-micro font-medium text-fg-muted transition-colors hover:text-fg"
           >
-            <span
-              className={`size-1.5 rounded-full ${autoSync ? 'bg-emerald-500' : 'bg-current/30'}`}
-              aria-hidden
-            />
-            <span>{autoSync ? '进页自动刷新已开启' : '自动刷新已暂停'}</span>
+            <Dot tone={autoSync ? 'ok' : 'muted'} />
+            <span>{autoSync ? '自动刷新' : '已暂停'}</span>
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {tab === 'gpa' ? (
         <GpaPanel

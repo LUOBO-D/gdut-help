@@ -6,6 +6,7 @@ import {
 } from '@gduthelp/shared';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
+import { ROW_LIST, Section } from '../../components/ContentSheet';
 import { PinIcon } from '../../components/icons';
 import { Sheet } from '../../components/Sheet';
 import { ApiError } from '../../lib/api';
@@ -90,51 +91,50 @@ export function MerchantDetailSheet({ merchant, onClose, onEdit }: MerchantDetai
         }
       >
         {merchant && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              <span className="rounded-full bg-accent/15 px-2.5 py-1 font-medium text-accent">
-                {MERCHANT_CATEGORY_LABELS[merchant.category]}
-              </span>
-              <span className="font-num text-sm font-semibold text-fg tabular-nums">人均 ¥{merchant.priceAvg}</span>
-              {merchant.walkMinutes != null && <span>· 步行约 {merchant.walkMinutes} 分钟</span>}
-              {merchant.ratingCount > 0 && (
-                <span className="font-num text-accent tabular-nums">
-                  · ★ {merchant.ratingAvg.toFixed(1)}（{merchant.ratingCount} 评）
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-start gap-2 text-sm">
-              <PinIcon size={16} className="mt-0.5 shrink-0 text-fg-muted" />
-              <div>
-                <p>{merchant.locationText}</p>
-                {merchant.openHours && (
-                  <p className="mt-0.5 text-xs text-fg-muted">
-                    {merchant.openHours.meals?.map((m) => MEAL_LABELS[m]).join(' / ')}
-                    {merchant.openHours.text ? ` · ${merchant.openHours.text}` : ''}
+          <div className="space-y-7">
+            <div>
+              <div className="flex items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-label text-fg-muted">{MERCHANT_CATEGORY_LABELS[merchant.category]}</p>
+                  <p className="mt-1 flex items-start gap-1.5 text-body">
+                    <PinIcon size={16} className="mt-[3px] shrink-0 text-fg-muted" />
+                    <span>{merchant.locationText}</span>
                   </p>
-                )}
+                </div>
+                <p className="num shrink-0 text-right">
+                  <span className="block text-micro text-fg-muted">人均</span>
+                  <span className="text-title">¥{merchant.priceAvg}</span>
+                </p>
               </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {merchant.tags.map((t) => (
-                <span key={t} className="rounded-full border border-current/15 px-2.5 py-0.5 text-xs">
-                  {t}
-                </span>
-              ))}
+              <p className="num mt-2 text-caption text-fg-muted">
+                {[
+                  merchant.walkMinutes != null ? `步行约 ${merchant.walkMinutes} 分钟` : null,
+                  merchant.openHours
+                    ? `${merchant.openHours.meals?.map((m) => MEAL_LABELS[m]).join(' / ') ?? ''}${
+                        merchant.openHours.text ? ` · ${merchant.openHours.text}` : ''
+                      }`
+                    : null,
+                  merchant.ratingCount > 0 ? `★ ${merchant.ratingAvg.toFixed(1)}（${merchant.ratingCount} 评）` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {merchant.tags.length > 0 && (
+                <p className="mt-1 text-caption text-fg-subtle">{merchant.tags.join(' · ')}</p>
+              )}
             </div>
 
             {/* 四维评分概览 */}
             {reviewData?.dimensions && (
-              <div className="surface-subtle space-y-2 rounded-2xl p-3.5">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-semibold">四维评分</span>
-                  <span className="font-num text-xs text-fg-muted tabular-nums">
+              <Section
+                title="四维评分"
+                action={
+                  <span className="num text-caption text-fg-muted">
                     综合 {merchant.ratingAvg.toFixed(1)} · 榜单分 {merchant.bayesScore.toFixed(2)}
                   </span>
-                </div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                }
+              >
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 pt-1">
                   {(
                     [
                       ['口味', reviewData.dimensions.taste],
@@ -143,50 +143,47 @@ export function MerchantDetailSheet({ merchant, onClose, onEdit }: MerchantDetai
                       ['出餐速度', reviewData.dimensions.speed],
                     ] as const
                   ).map(([label, val]) => (
-                    <div key={label} className="space-y-1">
-                      <div className="flex justify-between text-xs">
+                    <div key={label}>
+                      <div className="flex justify-between text-caption">
                         <span className="text-fg-muted">{label}</span>
-                        <span className="font-num font-medium tabular-nums">{val.toFixed(1)}</span>
+                        <span className="num font-semibold">{val.toFixed(1)}</span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-current/10">
-                        <div className="h-full rounded-full bg-accent" style={{ width: `${(val / 5) * 100}%` }} />
+                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-hairline">
+                        <div className="h-full rounded-full bg-fg-muted" style={{ width: `${(val / 5) * 100}%` }} />
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </Section>
             )}
 
             {/* 招牌菜品 */}
-            <div className="border-t border-current/10 pt-4">
-              <h3 className="text-sm font-semibold">推荐菜品（{merchant.dishes.length}）</h3>
+            <Section title="推荐菜品" meta={merchant.dishes.length}>
               {merchant.dishes.length > 0 ? (
-                <ul className="mt-2 space-y-2">
+                <ul className={ROW_LIST}>
                   {merchant.dishes.map((d) => (
-                    <li key={d.id} className="surface-subtle flex items-center justify-between rounded-2xl px-3 py-2 text-sm">
-                      <span>{d.name}</span>
-                      <div className="flex items-center gap-2">
-                        {d.price != null && <span className="font-num text-xs text-fg-muted tabular-nums">¥{d.price}</span>}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            className="text-xs text-fg-muted hover:text-danger"
-                            onClick={() => removeDish.mutate({ merchantId: merchant.id, dishId: d.id })}
-                          >
-                            删除
-                          </button>
-                        )}
-                      </div>
+                    <li key={d.id} className="flex min-h-11 items-center gap-3 py-2">
+                      <span className="min-w-0 flex-1 truncate text-body">{d.name}</span>
+                      {d.price != null && <span className="num shrink-0 text-callout text-fg-muted">¥{d.price}</span>}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="shrink-0 rounded-lg px-1.5 py-1 text-caption text-fg-muted hover:text-danger"
+                          onClick={() => removeDish.mutate({ merchantId: merchant.id, dishId: d.id })}
+                        >
+                          删除
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1 text-xs text-fg-muted">还没有补充招牌菜，补充后推荐理由会更具体</p>
+                <p className="text-caption text-fg-muted">还没有补充招牌菜，补充后推荐理由会更具体</p>
               )}
 
               <form onSubmit={submitDish} className="mt-3 flex gap-2">
                 <input
-                  className="field h-10 flex-1 py-0 text-sm"
+                  className="field h-11 flex-1 py-0 text-body"
                   placeholder="补充一道推荐菜"
                   maxLength={40}
                   value={dishName}
@@ -196,46 +193,42 @@ export function MerchantDetailSheet({ merchant, onClose, onEdit }: MerchantDetai
                   type="number"
                   min={1}
                   max={500}
-                  className="field h-10 w-20 py-0 text-sm"
+                  className="num field h-11 w-20 py-0 text-body"
                   placeholder="¥"
                   value={dishPrice}
                   onChange={(e) => setDishPrice(e.target.value)}
                 />
-                <Button type="submit" className="h-10 shrink-0 px-3 text-sm" loading={addDish.isPending}>
+                <Button type="submit" variant="ghost" className="h-11 shrink-0 px-4 text-callout" loading={addDish.isPending}>
                   添加
                 </Button>
               </form>
-              {error && <p className="mt-1.5 text-xs text-danger">{error}</p>}
-            </div>
+              {error && <p className="mt-1.5 text-caption text-danger">{error}</p>}
+            </Section>
 
             {/* 同学评价流 */}
-            <div className="border-t border-current/10 pt-4">
-              <h3 className="text-sm font-semibold">同学评价（{reviewData?.reviews.length ?? 0}）</h3>
+            <Section title="同学评价" meta={reviewData?.reviews.length ?? 0}>
               {reviewData && reviewData.reviews.length > 0 ? (
-                <ul className="mt-2.5 space-y-2.5">
+                <ul className={ROW_LIST}>
                   {reviewData.reviews.map((r) => (
-                    <li key={r.id} className="surface-subtle rounded-2xl p-3 text-sm">
+                    <li key={r.id} className="py-3">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">{r.authorNickname}</span>
-                          {r.isMine && (
-                            <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                              我的
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-num text-xs font-semibold text-accent tabular-nums">★ {r.scoreOverall}.0</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-callout font-semibold">{r.authorNickname}</span>
+                          {r.isMine && <span className="shrink-0 text-micro text-fg-muted">· 我的</span>}
+                        </span>
+                        <span className="num shrink-0 text-callout font-semibold">★ {r.scoreOverall}.0</span>
                       </div>
-                      {r.content && <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-fg">{r.content}</p>}
-                      <div className="mt-2 flex items-center justify-between text-[11px] text-fg-muted">
-                        <span className="font-num tabular-nums">
+                      {r.content && <p className="mt-1 whitespace-pre-wrap text-callout text-fg">{r.content}</p>}
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-caption text-fg-muted">
+                        <span className="num truncate">
                           口味 {r.scoreTaste} · 性价比 {r.scoreValue} · 环境 {r.scoreEnv} · 速度 {r.scoreSpeed}
                         </span>
                         <button
                           type="button"
                           onClick={() => toggleLike.mutate(r.id)}
-                          className={`rounded-full px-2 py-0.5 transition-colors ${
-                            r.likedByMe ? 'bg-accent/20 font-medium text-accent' : 'hover:text-fg'
+                          aria-pressed={r.likedByMe}
+                          className={`num shrink-0 rounded-full px-2.5 py-0.5 transition-colors ${
+                            r.likedByMe ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group hover:text-fg'
                           }`}
                         >
                           赞 {r.likeCount > 0 ? r.likeCount : ''}
@@ -245,9 +238,9 @@ export function MerchantDetailSheet({ merchant, onClose, onEdit }: MerchantDetai
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1.5 text-xs text-fg-muted">还没有人评价这家店，来写第一条吧</p>
+                <p className="text-caption text-fg-muted">还没有人评价这家店，来写第一条吧</p>
               )}
-            </div>
+            </Section>
           </div>
         )}
       </Sheet>

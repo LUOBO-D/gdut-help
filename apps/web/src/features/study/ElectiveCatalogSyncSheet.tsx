@@ -15,6 +15,7 @@ import { jwElectiveCatalogPayload, jwSemesters } from '../../lib/jw';
 import { isNative } from '../../lib/platform';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { Notice } from '../scores/score-ui';
 
 interface ElectiveCatalogSyncSheetProps {
   open: boolean;
@@ -110,10 +111,10 @@ function ElectiveCatalogSyncBody({ onClose }: { onClose: () => void }) {
   return (
     <div className="space-y-5 pb-2">
       {isNative && (
-        <section className="surface-subtle space-y-2.5 rounded-2xl p-4">
-          <p className="text-sm font-semibold">方式一：走「广工统一认证」一键直抓教务</p>
-          <p className="text-xs leading-relaxed text-fg-muted">
-            复用你在「我的」登录过的统一认证会话，自动探测教务公选课与全校开课目录，抓取后一次性写入全校共享库，其他同学无需重复抓。
+        <section className="space-y-2.5 border-b border-hairline pb-5">
+          <p className="text-headline">方式一：用广工统一认证直接抓取</p>
+          <p className="text-callout text-fg-muted">
+            复用你在「我的」登录过的统一认证，自动找到教务公选课和全校开课目录，一次写入全校共享库，其他同学不用再抓。
           </p>
           <Button
             className="w-full"
@@ -122,26 +123,26 @@ function ElectiveCatalogSyncBody({ onClose }: { onClose: () => void }) {
           >
             一键抓取教务公选 / 体育课目录
           </Button>
-          {pullHint && <p className="text-xs text-amber-600 dark:text-amber-400">{pullHint}</p>}
+          {pullHint && <Notice>{pullHint}</Notice>}
         </section>
       )}
 
       <section className="space-y-2.5">
-        <p className="text-sm font-semibold">
+        <p className="text-headline">
           {isNative ? '方式二：粘贴教务选课表格批量导入' : '粘贴教务公选课 / 体育选课表格一键导入'}
         </p>
-        <p className="text-xs leading-relaxed text-fg-muted">
-          支持直接从广工教务选课页、全校开课查询或教务处《通识选修课选课目录》Excel 复制粘贴（含课程名、任课教师、学分、校区），重复同步自动去重且绝不覆盖同学评价。
+        <p className="text-callout text-fg-muted">
+          从教务选课页、全校开课查询或教务处《通识选修课选课目录》Excel 复制粘贴（含课程名、任课教师、学分、校区）。重复导入自动去重，不会覆盖同学的评价。
         </p>
         <textarea
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
           rows={6}
           placeholder={'课程名称\t任课教师\t学分\t类别\t校区\n岭南衣裳\t李教授\t2\t公共选修课\t大学城校区\n体育（羽毛球）\t王教练\t1\t体育选课\t大学城校区'}
-          className="surface-subtle w-full rounded-2xl p-3 text-xs outline-none placeholder:text-fg-muted/70"
+          className="field w-full resize-y py-2.5 text-caption"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-fg-muted">
+          <span className="text-caption text-fg-muted">
             {raw.trim()
               ? parsed.length > 0
                 ? `已识别 ${parsed.length} 门（公共选修 ${pubCount} · 体育 ${peCount}）`
@@ -149,7 +150,8 @@ function ElectiveCatalogSyncBody({ onClose }: { onClose: () => void }) {
               : '单次最多支持导入 1500 门选修课'}
           </span>
           <Button
-            className="h-9 px-4 text-xs"
+            variant={isNative ? 'ghost' : 'primary'}
+            className="h-10 px-4 text-callout"
             disabled={parsed.length === 0}
             loading={uploadMutation.isPending}
             onClick={() => uploadMutation.mutate(parsed)}

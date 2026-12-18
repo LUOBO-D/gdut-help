@@ -9,11 +9,12 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { InkChip } from './score-ui';
 
 export type CetDraft = { record?: CetRecord } | null;
 
@@ -129,14 +130,14 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-2">
       {!editing && (
-        <div className="surface-subtle space-y-2 rounded-2xl p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-fg-muted">粘贴官方查分文本快速识别（可选）</span>
+        <div className="space-y-2 border-b border-hairline pb-4">
+          <div className="flex min-h-6 items-center justify-between gap-2">
+            <span className="text-callout text-fg-muted">粘贴官方查分文字，自动识别（可选）</span>
             {pasteText.trim() && (
               <button
                 type="button"
                 onClick={handleParsePaste}
-                className="text-xs font-semibold text-accent hover:underline"
+                className="text-caption font-semibold text-accent hover:opacity-80"
               >
                 一键识别
               </button>
@@ -147,16 +148,17 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             placeholder="例如：英语四级 2026年6月 总分548 听力185 阅读205 写作和翻译158 准考证号4400..."
-            className="field w-full resize-none text-xs"
+            className="field w-full resize-none py-2.5 text-caption"
           />
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {CET_LEVELS.map((lv) => (
-          <Chip key={lv} active={level === lv} onClick={() => setLevel(lv)} className="flex-1 justify-center py-2">
-            {CET_SHORT_LABELS[lv]} {lv === 'cet4' ? '四级' : '六级'}
-          </Chip>
+          <InkChip key={lv} active={level === lv} onClick={() => setLevel(lv)} className="h-10 text-callout">
+            <span className="num">{CET_SHORT_LABELS[lv]}</span>
+            <span className="ml-1">{lv === 'cet4' ? '四级' : '六级'}</span>
+          </InkChip>
         ))}
       </div>
 
@@ -176,7 +178,7 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
             inputMode="numeric"
             min={0}
             max={710}
-            className="field font-num"
+            className="field num"
             value={totalScore}
             onChange={(e) => setTotalScore(e.target.value)}
             placeholder="留空可由分项求和"
@@ -191,7 +193,7 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
             inputMode="numeric"
             min={0}
             max={249}
-            className="field font-num"
+            className="field num"
             value={listening}
             onChange={(e) => setListening(e.target.value)}
             placeholder="0–249"
@@ -203,7 +205,7 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
             inputMode="numeric"
             min={0}
             max={249}
-            className="field font-num"
+            className="field num"
             value={reading}
             onChange={(e) => setReading(e.target.value)}
             placeholder="0–249"
@@ -215,7 +217,7 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
             inputMode="numeric"
             min={0}
             max={213}
-            className="field font-num"
+            className="field num"
             value={writing}
             onChange={(e) => setWriting(e.target.value)}
             placeholder="0–213"
@@ -235,7 +237,7 @@ function CetEditorForm({ editing, onClose }: { editing?: CetRecord; onClose: () 
         </Field>
         <Field label="准考证号（选填）">
           <input
-            className="field font-num"
+            className="field num"
             value={ticketNo}
             onChange={(e) => setTicketNo(e.target.value)}
             placeholder="方便日后核查"

@@ -20,26 +20,31 @@ import {
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/Button';
-import { Chip } from '../../components/Field';
-import { GlassCard } from '../../components/GlassCard';
-import { PageHeader } from '../../components/PageHeader';
+import { ContentSheet, ROW_LIST, Section } from '../../components/ContentSheet';
+import { HeaderButton, PageHeader } from '../../components/PageHeader';
 import { SkeletonBlock } from '../../components/Skeleton';
-import { PinIcon, PlusIcon } from '../../components/icons';
+import { Segmented, TextTabs } from '../../components/TextTabs';
+import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../components/icons';
 import { ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { hapticLight } from '../../lib/native-ux';
 import { useMealHistory, useMealRecommendations, useMerchants, usePreferences, useTodayMood } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
 import { useNow } from '../../lib/use-now';
-import { pressable, spring, stagger } from '../../motion/presets';
 import { RankingContent } from '../ranking/RankingContent';
 import { MerchantDetailSheet } from './MerchantDetailSheet';
 import { MerchantEditorSheet } from './MerchantEditorSheet';
 import { MoodCard } from './MoodCard';
 import { PreferencesSheet } from './PreferencesSheet';
 import { useSeedHemcMerchants, useSendMealFeedback } from './mutations';
+import { QuietChip, RefreshIcon, SlidersIcon } from './ui';
 
 type FoodView = 'recommend' | 'ranking' | 'directory';
+
+/** 页头小字里的饭点时段 */
+const MEAL_WINDOW: Record<MealType, string> = { lunch: '11:00–13:00', dinner: '17:00–19:00' };
+
+const EASE_OUT: [number, number, number, number] = [0.2, 0.8, 0.2, 1];
 
 export function FoodPage() {
   const user = useAuth((s) => s.user);
@@ -51,6 +56,8 @@ export function FoodPage() {
   const [party, setParty] = useState<DiningPartyMode | undefined>(undefined);
   const [pace, setPace] = useState<DiningPaceMode | undefined>(undefined);
   const [excludeByMeal, setExcludeByMeal] = useState<Record<MealType, string[]>>({ lunch: [], dinner: [] });
+  /** 备选里点中的那家，换上来当主推；为空时主推是第一家 */
+  const [heroId, setHeroId] = useState<string | null>(null);
 
   const [prefOpen, setPrefOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -156,6 +163,9 @@ export function FoodPage() {
   };
 
   const rec = recQuery.data;
+  const items = rec?.items ?? [];
+  const hero = items.find((i) => i.merchant.id === heroId) ?? items[0];
+  const alternatives = items.filter((i) => i !== hero);
   const totalMerchants = rec?.totalMerchants ?? allCampusMerchants.data?.length ?? 0;
   const hasPrefs = Boolean(
     prefQuery.data &&
@@ -164,310 +174,268 @@ export function FoodPage() {
         prefQuery.data.budgetMin != null ||
         prefQuery.data.budgetMax != null),
   );
+  const hints = [rec?.weatherSummary, rec?.scheduleHint].filter(Boolean);
+  const listKey = `${meal}-${party ?? ''}-${pace ?? ''}-${excludeByMeal[meal].join(',')}`;
 
   return (
     <>
       <PageHeader
+        eyebrow={`${MEAL_LABELS[meal]} · ${MEAL_WINDOW[meal]}`}
         title="吃什么"
-        subtitle="结合课表待办、天气和心情，每天随机挑一顿"
+        subtitle="按课表、天气和心情，每顿挑一家"
         action={
-          <div className="flex gap-2">
-            <Button variant="ghost" className="h-10 px-3 text-sm" onClick={() => setPrefOpen(true)}>
-              {hasPrefs ? '偏好' : '设偏好'}
-            </Button>
-            <Button className="h-10 gap-1 px-3 text-sm" onClick={openCreate}>
-              <PlusIcon size={16} />
-              添店
-            </Button>
-          </div>
+          <>
+            <HeaderButton label={hasPrefs ? '偏好' : '设偏好'} onClick={() => setPrefOpen(true)}>
+              <SlidersIcon size={21} />
+            </HeaderButton>
+            <HeaderButton label="添店" tone="accent" onClick={openCreate}>
+              <PlusIcon size={22} />
+            </HeaderButton>
+          </>
         }
       />
 
-      {/* 顶部三视图分段开关：今日推荐 / 口碑榜 / 商家库，把榜单优雅收拢到饮食中心 */}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="glass-thin inline-flex rounded-full p-1">
-          {(
-            [
-              { id: 'recommend', label: '今日推荐' },
-              { id: 'ranking', label: '口碑榜' },
-              { id: 'directory', label: `商家库 (${totalMerchants})` },
-            ] as const
-          ).map((tab) => {
-            const active = view === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setView(tab.id)}
-                className={`relative rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                  active ? 'text-accent-fg' : 'text-fg-muted'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="food-view-pill"
-                    transition={spring.snappy}
-                    className="absolute inset-0 rounded-full bg-accent"
-                  />
-                )}
-                <span className="relative">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <TextTabs
+        className="mt-5"
+        label="吃什么"
+        layoutId="food-view-tab"
+        value={view}
+        onChange={setView}
+        items={[
+          { id: 'recommend', label: '今日推荐', badge: items.length || null },
+          { id: 'ranking', label: '口碑榜' },
+          { id: 'directory', label: '商家库', badge: totalMerchants || null },
+        ]}
+      />
 
-      {view === 'recommend' ? (
-        <div className="space-y-4">
-          <GlassCard className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="surface-subtle inline-flex rounded-full p-1">
-                {MEAL_TYPES.map((m) => {
-                  const active = meal === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMeal(m)}
-                      className={`relative rounded-full px-4 py-1 text-sm font-medium transition-colors ${
-                        active ? 'text-accent-fg' : 'text-fg-muted'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="meal-tab-pill"
-                          transition={spring.snappy}
-                          className="absolute inset-0 rounded-full bg-accent"
-                        />
-                      )}
-                      <span className="relative">{MEAL_LABELS[m]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {rec && rec.items.length > 0 && (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-accent hover:underline"
-                  onClick={handleRefreshBatch}
-                >
-                  换一批
-                </button>
-              )}
-            </div>
-
-            {/* 真实校园就餐场景快选：无需额外配置，按当下人数与节奏即时调整排序 */}
-            <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {DINING_PARTY_MODES.map((mode) => (
-                <Chip key={mode} active={party === mode} onClick={() => toggleParty(mode)} className="shrink-0 text-xs">
-                  {DINING_PARTY_LABELS[mode]}
-                </Chip>
-              ))}
-              <span className="mx-0.5 h-3.5 w-px shrink-0 bg-current/15" aria-hidden />
-              {DINING_PACE_MODES.map((mode) => (
-                <Chip key={mode} active={pace === mode} onClick={() => togglePace(mode)} className="shrink-0 text-xs">
-                  {DINING_PACE_LABELS[mode]}
-                </Chip>
-              ))}
-            </div>
-
-            {(rec?.weatherSummary || rec?.scheduleHint) && (
-              <div className="mt-2.5 flex flex-wrap gap-2 text-xs text-fg-muted">
-                {rec.weatherSummary && (
-                  <span className="surface-subtle rounded-full px-2.5 py-0.5">{rec.weatherSummary}</span>
-                )}
-                {rec.scheduleHint && (
-                  <span className="surface-subtle rounded-full px-2.5 py-0.5">{rec.scheduleHint}</span>
+      <ContentSheet>
+        {view === 'recommend' ? (
+          <div className="grid grid-cols-1 gap-7 xl:grid-cols-12 xl:gap-x-10">
+            <div className="space-y-5 xl:col-span-7">
+              <div className="flex items-center justify-between gap-3">
+                <Segmented
+                  label="饭点"
+                  layoutId="food-meal-seg"
+                  value={meal}
+                  onChange={(m) => {
+                    setMeal(m);
+                    setHeroId(null);
+                  }}
+                  items={MEAL_TYPES.map((m) => ({ id: m, label: MEAL_LABELS[m] }))}
+                />
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRefreshBatch}
+                    className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-caption font-medium text-accent transition-opacity hover:opacity-80"
+                  >
+                    <RefreshIcon size={15} />
+                    换一批
+                  </button>
                 )}
               </div>
-            )}
 
-            <div className="mt-4">
+              {/* 校园就餐场景快选：按当下人数与节奏即时调整排序 */}
+              <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5 xl:mx-0 xl:px-0">
+                {DINING_PARTY_MODES.map((mode) => (
+                  <QuietChip key={mode} active={party === mode} onClick={() => toggleParty(mode)}>
+                    {DINING_PARTY_LABELS[mode]}
+                  </QuietChip>
+                ))}
+                <span className="mx-1 h-3.5 w-px shrink-0 bg-hairline" aria-hidden />
+                {DINING_PACE_MODES.map((mode) => (
+                  <QuietChip key={mode} active={pace === mode} onClick={() => togglePace(mode)}>
+                    {DINING_PACE_LABELS[mode]}
+                  </QuietChip>
+                ))}
+              </div>
+
+              {hints.length > 0 && <p className="num text-caption text-fg-muted">{hints.join(' · ')}</p>}
+
               {recQuery.isPending && !recQuery.data ? (
-                <div className="grid gap-3 md:grid-cols-3">
-                  <SkeletonBlock className="h-44" />
-                  <SkeletonBlock className="h-44" />
-                  <SkeletonBlock className="hidden h-44 md:block" />
-                </div>
-              ) : rec && rec.items.length > 0 ? (
-                <motion.div
-                  key={`${meal}-${party ?? ''}-${pace ?? ''}-${excludeByMeal[meal].join(',')}`}
-                  className="grid touch-pan-y gap-3 md:grid-cols-3"
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.18}
-                  onDragEnd={onSwipeRecommend}
-                  variants={stagger.container}
-                  initial="hidden"
-                  animate="show"
-                >
-                  <AnimatePresence mode="popLayout">
-                    {rec.items.map((item, idx) => (
-                      <RecommendCard
-                        key={item.merchant.id}
-                        item={item}
-                        rank={idx + 1}
-                        busy={feedback.isPending}
-                        onOpen={() => setViewingId(item.merchant.id)}
-                        onFeedback={(action) => handleFeedback(item, action)}
-                      />
-                    ))}
-                  </AnimatePresence>
-                </motion.div>
+                <SkeletonBlock className="h-56 w-full rounded-[22px]" />
+              ) : hero ? (
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.div
+                    key={`${listKey}-${hero.merchant.id}`}
+                    className="touch-pan-y"
+                    drag="x"
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={0.18}
+                    onDragEnd={onSwipeRecommend}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } }}
+                    exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                  >
+                    <HeroPick
+                      item={hero}
+                      busy={feedback.isPending}
+                      onOpen={() => setViewingId(hero.merchant.id)}
+                      onFeedback={(action) => handleFeedback(hero, action)}
+                    />
+                  </motion.div>
+                </AnimatePresence>
               ) : totalMerchants === 0 ? (
-                <div className="rounded-2xl border border-dashed border-current/20 p-6 text-center">
-                  <p className="text-base font-medium">还没有收录商家</p>
-                  <p className="mt-1 text-sm text-fg-muted">
+                <div className="py-4">
+                  <p className="text-headline">还没有收录商家</p>
+                  <p className="mt-1 text-callout text-fg-muted">
                     {campusId === 'hemc'
                       ? '一键导入广工大学城一饭至四饭及南亭村常见店，或手动添一家你的私藏小店'
                       : '添几家常去的食堂档口或周边小店，推荐就会立即可用'}
                   </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     {campusId === 'hemc' && (
-                      <Button className="h-10 px-4 text-sm" loading={seedHemc.isPending} onClick={handleSeedHemc}>
+                      <Button loading={seedHemc.isPending} onClick={handleSeedHemc}>
                         一键导入大学城默认商家库
                       </Button>
                     )}
-                    <Button variant={campusId === 'hemc' ? 'ghost' : 'primary'} className="h-10 px-4 text-sm" onClick={openCreate}>
+                    <Button variant={campusId === 'hemc' ? 'ghost' : 'primary'} onClick={openCreate}>
                       手动录入第一家店
                     </Button>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-current/20 p-6 text-center">
-                  <p className="text-sm text-fg-muted">
+                <div className="py-4">
+                  <p className="text-callout text-fg-muted">
                     {excludeByMeal[meal].length > 0 ? '本轮候选都看过了' : '当前偏好、忌口或时段下暂无合适商家'}
                   </p>
-                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {excludeByMeal[meal].length > 0 && (
-                      <Button variant="ghost" className="h-9 px-3 text-sm" onClick={resetExcluded}>
+                      <Button variant="ghost" className="h-10 px-4 text-callout" onClick={resetExcluded}>
                         重新看一遍
                       </Button>
                     )}
-                    <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setPrefOpen(true)}>
+                    <Button variant="ghost" className="h-10 px-4 text-callout" onClick={() => setPrefOpen(true)}>
                       调整偏好
                     </Button>
-                    <Button className="h-9 px-3 text-sm" onClick={openCreate}>
+                    <Button className="h-10 px-4 text-callout" onClick={openCreate}>
                       补充新店
                     </Button>
                   </div>
                 </div>
               )}
+
+              {totalMerchants > 0 && totalMerchants < 10 && (
+                <p className="text-caption text-fg-muted">
+                  已收录 <span className="num font-semibold text-fg">{totalMerchants}</span> 家店，满 10 家推荐会更丰富 ·{' '}
+                  <button type="button" className="font-medium text-accent hover:opacity-80" onClick={openCreate}>
+                    补充一家
+                  </button>
+                </p>
+              )}
             </div>
 
-            {totalMerchants > 0 && totalMerchants < 10 && (
-              <div className="surface-subtle mt-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-                <span className="text-fg-muted">
-                  已收录 <strong className="font-num text-fg tabular-nums">{totalMerchants}</strong> 家店，满 10 家推荐会更丰富
-                </span>
-                <button type="button" className="shrink-0 font-medium text-accent hover:underline" onClick={openCreate}>
-                  + 补充一家
-                </button>
-              </div>
-            )}
-          </GlassCard>
+            <div className="space-y-7 xl:col-span-5">
+              {alternatives.length > 0 && (
+                <Section title="备选" meta={alternatives.length}>
+                  <ul className={ROW_LIST}>
+                    {alternatives.map((item) => (
+                      <AltRow key={item.merchant.id} item={item} onPick={() => setHeroId(item.merchant.id)} />
+                    ))}
+                  </ul>
+                </Section>
+              )}
 
-          <MoodCard moodLog={moodQuery.data} />
+              <MoodCard moodLog={moodQuery.data} />
 
-          {historyQuery.data && historyQuery.data.length > 0 && (
-            <GlassCard className="p-4">
-              <h2 className="text-sm font-semibold">最近吃过</h2>
-              <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto pb-0.5">
-                {historyQuery.data.slice(0, 8).map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => setViewingId(h.merchantId)}
-                    className="surface-subtle surface-subtle-hover shrink-0 rounded-2xl px-3 py-1.5 text-left text-xs"
-                  >
-                    <p className="font-medium">{h.merchantName ?? '商家'}</p>
-                    <p className="font-num text-[11px] text-fg-muted tabular-nums">
-                      {h.date.slice(5)} · {MEAL_LABELS[h.meal]}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </GlassCard>
-          )}
-        </div>
-      ) : view === 'ranking' ? (
-        <RankingContent onGoCreate={openCreate} />
-      ) : (
-        <GlassCard className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold">本校区商家</h2>
-            <input
-              className="field h-9 w-full py-0 text-sm sm:w-56"
-              placeholder="搜店名、地点或标签"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+              {historyQuery.data && historyQuery.data.length > 0 && (
+                <Section title="最近吃过">
+                  <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-5 sm:px-5 xl:mx-0 xl:px-0">
+                    {historyQuery.data.slice(0, 8).map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => setViewingId(h.merchantId)}
+                        className="shrink-0 rounded-[14px] bg-group px-3 py-2 text-left transition-colors hover:bg-[var(--group-bg-hover)]"
+                      >
+                        <span className="block text-caption font-medium">{h.merchantName ?? '商家'}</span>
+                        <span className="num block text-micro text-fg-muted">
+                          {h.date.slice(5)} · {MEAL_LABELS[h.meal]}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+              )}
+            </div>
           </div>
+        ) : view === 'ranking' ? (
+          <RankingContent onGoCreate={openCreate} />
+        ) : (
+          <div className="space-y-4">
+            <label className="field flex h-11 items-center gap-2 py-0 xl:max-w-sm">
+              <SearchIcon size={17} className="shrink-0 text-fg-muted" />
+              <input
+                className="h-full min-w-0 flex-1 bg-transparent text-body placeholder:text-fg-subtle focus:outline-none"
+                placeholder="搜店名、地点或标签"
+                aria-label="搜索商家"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
 
-          <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
-            <Chip active={filterCat === undefined} onClick={() => setFilterCat(undefined)} className="shrink-0 text-xs">
-              全部
-            </Chip>
-            {MERCHANT_CATEGORIES.map((c) => (
-              <Chip
-                key={c}
-                active={filterCat === c}
-                onClick={() => setFilterCat(filterCat === c ? undefined : c)}
-                className="shrink-0 text-xs"
-              >
-                {MERCHANT_CATEGORY_LABELS[c]}
-              </Chip>
-            ))}
-          </div>
+            <div className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5 xl:mx-0 xl:px-0">
+              <Segmented
+                label="商家分类"
+                layoutId="food-cat-seg"
+                value={filterCat ?? 'all'}
+                onChange={(c) => setFilterCat(c === 'all' ? undefined : c)}
+                items={[
+                  { id: 'all' as const, label: '全部' },
+                  ...MERCHANT_CATEGORIES.map((c) => ({ id: c, label: MERCHANT_CATEGORY_LABELS[c] })),
+                ]}
+              />
+            </div>
 
-          <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-            {merchantsQuery.isPending && !merchantsQuery.data && (
-              <>
-                <SkeletonBlock className="h-24" />
-                <SkeletonBlock className="h-24" />
-              </>
-            )}
-            {merchantsQuery.data?.map((m) => (
-              <motion.button
-                key={m.id}
-                type="button"
-                {...pressable}
-                onClick={() => setViewingId(m.id)}
-                className="surface-subtle surface-subtle-hover rounded-2xl p-3.5 text-left"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="truncate font-medium">{m.name}</p>
-                  <span className="shrink-0 font-num text-sm font-semibold text-accent tabular-nums">¥{m.priceAvg}</span>
+            <Section title="本校区商家" meta={merchantsQuery.data?.length}>
+              {merchantsQuery.isPending && !merchantsQuery.data ? (
+                <div className="space-y-2">
+                  <SkeletonBlock className="h-14" />
+                  <SkeletonBlock className="h-14" />
                 </div>
-                <p className="mt-1 flex items-center gap-1 truncate text-xs text-fg-muted">
-                  <PinIcon size={13} className="shrink-0" />
-                  <span className="truncate">{m.locationText}</span>
-                  {m.walkMinutes != null && <span className="shrink-0">· {m.walkMinutes} 分钟</span>}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  <span className="rounded-full bg-current/10 px-2 py-0.5 text-[11px]">
-                    {MERCHANT_CATEGORY_LABELS[m.category]}
-                  </span>
-                  {m.tags.slice(0, 3).map((t) => (
-                    <span key={t} className="rounded-full border border-current/15 px-2 py-0.5 text-[11px] text-fg-muted">
-                      {t}
-                    </span>
+              ) : (merchantsQuery.data?.length ?? 0) === 0 ? (
+                <div className="py-6">
+                  <p className="text-callout text-fg-muted">没有匹配的商家</p>
+                  <Button variant="ghost" className="mt-3 h-10 px-4 text-callout" onClick={openCreate}>
+                    <PlusIcon size={16} />
+                    添一家新店
+                  </Button>
+                </div>
+              ) : (
+                <ul className={`${ROW_LIST} xl:max-w-3xl`}>
+                  {merchantsQuery.data?.map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => setViewingId(m.id)}
+                        className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left transition-opacity hover:opacity-80"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-body font-medium">{m.name}</span>
+                          <span className="block truncate text-caption text-fg-muted">
+                            {MERCHANT_CATEGORY_LABELS[m.category]} · {m.locationText}
+                            {m.walkMinutes != null && <span className="num"> · {m.walkMinutes} 分钟</span>}
+                          </span>
+                          {m.tags.length > 0 && (
+                            <span className="block truncate text-caption text-fg-subtle">{m.tags.slice(0, 3).join(' · ')}</span>
+                          )}
+                        </span>
+                        <span className="num shrink-0 text-right">
+                          <span className="block text-body font-semibold">¥{m.priceAvg}</span>
+                          {m.ratingCount > 0 && (
+                            <span className="block text-caption text-fg-muted">★ {m.ratingAvg.toFixed(1)}</span>
+                          )}
+                        </span>
+                        <ChevronRightIcon size={15} className="shrink-0 text-fg-subtle" />
+                      </button>
+                    </li>
                   ))}
-                </div>
-              </motion.button>
-            ))}
-            {!merchantsQuery.isPending && (merchantsQuery.data?.length ?? 0) === 0 && (
-              <div className="col-span-full py-8 text-center text-sm text-fg-muted">
-                <p>没有匹配的商家</p>
-                <Button variant="ghost" className="mt-3 h-9 px-4 text-sm" onClick={openCreate}>
-                  + 添一家新店
-                </Button>
-              </div>
-            )}
+                </ul>
+              )}
+            </Section>
           </div>
-        </GlassCard>
-      )}
+        )}
+      </ContentSheet>
 
       <PreferencesSheet open={prefOpen} onClose={() => setPrefOpen(false)} initial={prefQuery.data} />
       <MerchantEditorSheet
@@ -484,81 +452,82 @@ export function FoodPage() {
   );
 }
 
-function RecommendCard({
+/** 主推：一家店做主角。点店名看详情；「就吃这个」是这一屏唯一的主按钮；左滑换一批 */
+function HeroPick({
   item,
-  rank,
   busy,
   onOpen,
   onFeedback,
 }: {
   item: MealRecommendation;
-  rank: number;
   busy: boolean;
   onOpen: () => void;
   onFeedback: (action: 'accepted' | 'skipped' | 'disliked') => void;
 }) {
   const { merchant } = item;
+  const hits = merchant.tags.filter((t) => item.matchedTags.includes(t));
+  const others = merchant.tags.filter((t) => !item.matchedTags.includes(t));
+  const tags = [...hits, ...others].slice(0, 4);
   return (
-    <motion.div
-      layout
-      variants={stagger.item}
-      exit={{ opacity: 0, scale: 0.94 }}
-      className="surface-subtle flex flex-col justify-between rounded-2xl p-4"
-    >
-      <div>
-        <button type="button" onClick={onOpen} className="w-full text-left">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <span className="text-[11px] font-medium text-fg-muted">
-                #{rank} · {MERCHANT_CATEGORY_LABELS[merchant.category]}
+    <div className="rounded-[22px] bg-group p-5">
+      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`查看 ${merchant.name}`}>
+        <span className="block text-label text-fg-muted">
+          {MERCHANT_CATEGORY_LABELS[merchant.category]} · {merchant.locationText}
+          {merchant.walkMinutes != null && <span className="num"> · 步行 {merchant.walkMinutes} 分钟</span>}
+        </span>
+        <span className="mt-2 flex items-start justify-between gap-4">
+          <span className="line-clamp-2 text-title">{merchant.name}</span>
+          <span className="num shrink-0 text-[28px] font-[300] leading-[30px] tracking-[-0.03em]">
+            <span className="text-headline">¥</span>
+            {merchant.priceAvg}
+          </span>
+        </span>
+        {item.reason && <span className="mt-2 line-clamp-2 block text-callout text-fg/80">{item.reason}</span>}
+        {tags.length > 0 && (
+          <span className="mt-2.5 block truncate text-caption text-fg-muted">
+            {tags.map((t, i) => (
+              <span key={t}>
+                {i > 0 && ' · '}
+                <span className={hits.includes(t) ? 'font-semibold text-fg' : ''}>{t}</span>
               </span>
-              <h3 className="mt-0.5 truncate text-base font-semibold">{merchant.name}</h3>
-            </div>
-            <span className="shrink-0 font-num text-base font-bold text-accent tabular-nums">¥{merchant.priceAvg}</span>
-          </div>
+            ))}
+          </span>
+        )}
+      </button>
 
-          <p className="mt-1 flex items-center gap-1 truncate text-xs text-fg-muted">
-            <PinIcon size={13} className="shrink-0" />
-            <span className="truncate">{merchant.locationText}</span>
-            {merchant.walkMinutes != null && <span className="shrink-0">· 步行 {merchant.walkMinutes} 分钟</span>}
-          </p>
-
-          <p className="mt-2.5 rounded-xl bg-accent/12 px-2.5 py-1.5 text-xs leading-relaxed text-fg">{item.reason}</p>
-
-          <div className="mt-2.5 flex flex-wrap gap-1">
-            {merchant.tags.slice(0, 4).map((t) => {
-              const hit = item.matchedTags.includes(t);
-              return (
-                <span
-                  key={t}
-                  className={`rounded-full px-2 py-0.5 text-[11px] ${
-                    hit ? 'bg-accent/20 font-medium text-accent' : 'border border-current/15 text-fg-muted'
-                  }`}
-                >
-                  {t}
-                </span>
-              );
-            })}
-          </div>
-        </button>
-      </div>
-
-      <div className="mt-3.5 flex gap-1.5 border-t border-current/10 pt-3">
-        <Button className="h-8 flex-1 px-2 text-xs" disabled={busy} onClick={() => onFeedback('accepted')}>
+      <div className="mt-5 flex gap-2">
+        <Button className="flex-1" disabled={busy} onClick={() => onFeedback('accepted')}>
           就吃这个
         </Button>
-        <Button variant="ghost" className="h-8 px-2.5 text-xs" disabled={busy} onClick={() => onFeedback('skipped')}>
+        <Button variant="ghost" className="px-4" disabled={busy} onClick={() => onFeedback('skipped')}>
           换一个
         </Button>
-        <Button
-          variant="ghost"
-          className="h-8 px-2.5 text-xs text-fg-muted"
-          disabled={busy}
-          onClick={() => onFeedback('disliked')}
-        >
+        <Button variant="ghost" className="px-4 text-fg-muted" disabled={busy} onClick={() => onFeedback('disliked')}>
           不想吃
         </Button>
       </div>
-    </motion.div>
+    </div>
+  );
+}
+
+/** 备选的一行：点一下换上去当主推 */
+function AltRow({ item, onPick }: { item: MealRecommendation; onPick: () => void }) {
+  const { merchant } = item;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onPick}
+        aria-label={`换成 ${merchant.name}`}
+        className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left transition-opacity hover:opacity-80"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-medium">{merchant.name}</span>
+          <span className="block truncate text-caption text-fg-muted">{item.reason || merchant.locationText}</span>
+        </span>
+        <span className="num shrink-0 text-body font-semibold">¥{merchant.priceAvg}</span>
+        <ChevronRightIcon size={15} className="shrink-0 text-fg-subtle" />
+      </button>
+    </li>
   );
 }

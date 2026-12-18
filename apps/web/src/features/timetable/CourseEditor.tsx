@@ -10,13 +10,13 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { PlusIcon, XIcon } from '../../components/icons';
 import { Sheet } from '../../components/Sheet';
+import { Segmented, type TabItem } from '../../components/TextTabs';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { keys } from '../../lib/queries';
-
 import { WEEKDAY_LABEL } from './weekday';
 
 interface SlotForm {
@@ -35,6 +35,7 @@ export interface CourseDraft {
 }
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+const WEEKDAY_ITEMS: TabItem<string>[] = WEEKDAY_LABEL.map((label, i) => ({ id: String(i + 1), label }));
 
 export function CourseEditor({ draft, semester, onClose }: { draft: CourseDraft | null; semester: Semester; onClose: () => void }) {
   return (
@@ -93,7 +94,7 @@ function CourseForm({ draft, semester, onDone }: { draft: CourseDraft; semester:
   return (
     <div className="space-y-4 pb-2">
       {c?.source === 'import' && (
-        <p className="glass-thin rounded-xl p-2 text-xs text-fg-muted">
+        <p className="rounded-xl bg-group px-3 py-2.5 text-caption text-fg-muted">
           这门课来自教务系统。在这里改的时间和教室，下次重新导入时会按教务系统的数据覆盖；颜色会保留。
         </p>
       )}
@@ -118,37 +119,43 @@ function CourseForm({ draft, semester, onDone }: { draft: CourseDraft; semester:
               aria-label={`颜色 ${col}`}
               aria-pressed={color === col}
               onClick={() => setColor(col)}
-              className={`size-8 rounded-full border-2 transition-transform ${color === col ? 'scale-110 border-white shadow-lg' : 'border-transparent'}`}
-              style={{ background: col }}
-            />
+              className={`grid size-[34px] place-items-center rounded-full ring-2 transition-[box-shadow] ${color === col ? 'ring-fg' : 'ring-transparent'}`}
+            >
+              <span className="size-[26px] rounded-full" style={{ background: col }} />
+            </button>
           ))}
         </div>
       </div>
 
       {slots.map((s, i) => (
-        <div key={i} className="glass-thin space-y-3 rounded-2xl! p-3">
+        <div key={i} className="space-y-3 rounded-2xl bg-group p-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold">上课时间 {slots.length > 1 ? i + 1 : ''}</p>
+            <p className="text-callout font-semibold">上课时间 {slots.length > 1 ? i + 1 : ''}</p>
             {slots.length > 1 && (
               <button type="button" className="p-1 text-fg-muted" aria-label="删除这个上课时间" onClick={() => setSlots((l) => l.filter((_, j) => j !== i))}>
                 <XIcon size={18} />
               </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {WEEKDAY_LABEL.map((label, d) => (
-              <Chip key={label} active={s.weekday === d + 1} onClick={() => updateSlot(i, { weekday: d + 1 })} className="px-2.5!">
-                周{label}
-              </Chip>
-            ))}
-          </div>
+          <Segmented
+            items={WEEKDAY_ITEMS}
+            value={String(s.weekday)}
+            onChange={(v) => updateSlot(i, { weekday: Number(v) })}
+            layoutId={`course-slot-${i}-weekday`}
+            label="星期几"
+            stretch
+          />
           <div className="grid grid-cols-2 gap-3">
             {(['periodStart', 'periodEnd'] as const).map((k) => (
               <Field key={k} label={k === 'periodStart' ? '从第几节' : '到第几节'}>
-                <select className="field" value={s[k]} onChange={(e) => updateSlot(i, { [k]: Number(e.target.value) })}>
+                <select
+                  className="field num truncate pr-8 text-[15px]"
+                  value={s[k]}
+                  onChange={(e) => updateSlot(i, { [k]: Number(e.target.value) })}
+                >
                   {periods.map((p) => (
                     <option key={p.no} value={p.no}>
-                      第 {p.no} 节（{k === 'periodStart' ? p.start : p.end}）
+                      第 {p.no} 节 · {k === 'periodStart' ? p.start : p.end}
                     </option>
                   ))}
                 </select>
@@ -222,7 +229,11 @@ function WeekPicker({ total, value, onChange }: { total: number; value: number[]
             type="button"
             aria-pressed={set.has(w)}
             onClick={() => onChange(set.has(w) ? value.filter((x) => x !== w) : [...value, w])}
-            className={`h-8 rounded-lg text-xs tabular-nums ${set.has(w) ? 'bg-accent text-accent-fg' : 'bg-current/10'}`}
+            className={`num h-8 rounded-lg text-caption transition-colors ${
+              set.has(w)
+                ? 'bg-[var(--seg-active)] font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
+                : 'text-fg-subtle hover:text-fg'
+            }`}
           >
             {w}
           </button>

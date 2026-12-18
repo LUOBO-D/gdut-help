@@ -71,7 +71,8 @@ export function Sun({ intensity, instant }: { intensity: number; instant: boolea
   });
 
   return (
-    <group ref={group} position={[view.width * 0.26, view.height * 0.32, Z]} renderOrder={1}>
+    // 放在右上角页头那一行附近，光晕不压「现在」那一大行字
+    <group ref={group} position={[view.width * 0.24, view.height * 0.42, Z]} renderOrder={1}>
       <mesh renderOrder={1}>
         <planeGeometry args={[9, 9]} />
         <shaderMaterial

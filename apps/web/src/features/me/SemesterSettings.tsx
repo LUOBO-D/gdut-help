@@ -2,20 +2,29 @@ import { semesterInputSchema, type Semester, type SemesterInput } from '@gduthel
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
+import { DateTimeField } from '../../components/DateTimeField';
 import { Field } from '../../components/Field';
-import { GlassCard } from '../../components/GlassCard';
+import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
 import { keys, useTimetable } from '../../lib/queries';
+import { SettingsRow } from './settings-ui';
 
-/** 管理员：设置当前学期。全校统一，用户不需要自己填开学日期 */
+/** 管理员：设置当前学期。全校统一，用户不需要自己填开学日期。一行入口，点开是表单 */
 export function SemesterSettings() {
   const current = useTimetable().data?.semester;
+  const [open, setOpen] = useState(false);
   return (
-    <GlassCard className="p-5">
-      <h2 className="text-[15px] font-semibold">学期设置 · 管理员</h2>
-      <p className="mt-1 text-sm text-fg-muted">每学期开学前改一次，所有人的课表周次都按这里计算</p>
-      <SemesterForm key={current?.id ?? 'none'} current={current ?? null} />
-    </GlassCard>
+    <>
+      <SettingsRow
+        title="学期设置"
+        description="每学期开学前改一次，所有人的课表周次都按这里算"
+        value={current?.name ?? '未设置'}
+        onClick={() => setOpen(true)}
+      />
+      <Sheet open={open} onClose={() => setOpen(false)} title="学期设置">
+        <SemesterForm key={`${current?.id ?? 'none'}-${open}`} current={current ?? null} />
+      </Sheet>
+    </>
   );
 }
 
@@ -40,20 +49,21 @@ function SemesterForm({ current }: { current: Semester | null }) {
   };
 
   return (
-    <div className="mt-3 space-y-3">
+    <div className="space-y-4 pb-2">
       <Field label="学期名称">
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="2026-2027 第一学期" maxLength={30} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="第 1 周周一">
-          <input className="field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-        </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
+        <div>
+          <span className="mb-1.5 block text-callout text-fg-muted">第 1 周周一</span>
+          <DateTimeField type="date" value={startDate} onChange={setStartDate} placeholder="选择日期" clearable={false} aria-label="第 1 周周一" />
+        </div>
         <Field label="总周数">
-          <input className="field" type="number" min={1} max={30} value={weeks} onChange={(e) => setWeeks(e.target.value)} />
+          <input className="field num h-12" type="number" min={1} max={30} value={weeks} onChange={(e) => setWeeks(e.target.value)} />
         </Field>
       </div>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      {save.isSuccess && !error && <p className="text-sm text-fg-muted">已保存</p>}
+      {error && <p className="text-caption text-danger">{error}</p>}
+      {save.isSuccess && !error && <p className="text-caption text-fg-muted">已保存</p>}
       <Button className="w-full" loading={save.isPending} onClick={submit}>
         保存学期
       </Button>

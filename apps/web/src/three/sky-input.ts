@@ -6,6 +6,8 @@ export const skyInput = {
   /** 视差目标，-1..1。来自鼠标位置或手机倾斜 */
   parallaxX: 0,
   parallaxY: 0,
+  /** 天空朝向目标，0..1.25：底栏从左到右的入口（AppShell 按路由写入，Rig 每帧缓动过去） */
+  pan: 0,
   /** 闪电亮度 0..1，云层据此提亮 */
   flash: 0,
 };

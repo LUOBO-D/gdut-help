@@ -1,11 +1,20 @@
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '../../../components/Button';
-import { GlassCard } from '../../../components/GlassCard';
-import { PageHeader } from '../../../components/PageHeader';
 import { toast } from '../../../lib/toast-store';
 import { spring } from '../../../motion/presets';
-import { GameHeaderActions, RankResult } from '../GameChrome';
+import {
+  BoardOverlay,
+  GameNote,
+  GamePageHeader,
+  GameStage,
+  OverlayPill,
+  RankResult,
+  RESULT_BTN,
+  RoundResult,
+  Stat,
+  StatRow,
+} from '../GameChrome';
 import { selectBestScore, useGameRecords } from '../records';
 import { finishPlaySession, startPlaySession, useRoundSubmit, type PlaySession } from '../session';
 import { create2048, isG2048State, move2048, SIZE, type AbsorbedTile, type Dir, type G2048State } from '@gduthelp/shared/games';
@@ -32,22 +41,29 @@ const KEY_DIR: Record<string, Dir> = {
   D: 'R',
 };
 
-/** 经典暖色系，固定色，白天/夜间主题下都一样。字用深棕色，浅色砖块上也看得清 */
-const DARK = '#3b2a1a';
-const TILE_COLORS: Record<number, [bg: string, fg: string]> = {
-  2: ['#eee4da', '#776e65'],
-  4: ['#ede0c8', '#776e65'],
-  8: ['#f2b179', DARK],
-  16: ['#f59563', DARK],
-  32: ['#f67c5f', DARK],
-  64: ['#f65e3b', DARK],
-  128: ['#edcf72', DARK],
-  256: ['#edcc61', DARK],
-  512: ['#edc850', DARK],
-  1024: ['#edc53f', DARK],
-  2048: ['#edc22e', DARK],
+/**
+ * 砖块颜色：墨色由浅到深（把 --fg 按比例混进内容页底色），数字越大越深；2048 用强调色，再往上是纯墨色。
+ * 跟着天气和昼夜一起换，夜里是由深到浅，同样分得清。
+ */
+const INK_PERCENT: Record<number, number> = {
+  2: 14,
+  4: 22,
+  8: 30,
+  16: 38,
+  32: 46,
+  64: 54,
+  128: 62,
+  256: 70,
+  512: 77,
+  1024: 84,
 };
-const SUPER_TILE: [string, string] = ['#3c3a32', '#ffffff'];
+
+function tileColors(value: number): [bg: string, fg: string] {
+  if (value === 2048) return ['var(--accent)', 'var(--accent-fg)'];
+  const pct = INK_PERCENT[value];
+  if (pct === undefined) return ['var(--fg)', 'var(--fg-inverse)'];
+  return [`color-mix(in srgb, var(--fg) ${pct}%, var(--sheet-solid))`, pct < 45 ? 'var(--fg)' : 'var(--fg-inverse)'];
+}
 
 /** 连不上排行榜时本机用的种子 */
 function newSeed(): string {
@@ -117,7 +133,7 @@ interface TileViewProps {
 
 function TileView({ value, idx, cell, pop }: TileViewProps) {
   const { x, y } = posOf(idx, cell);
-  const [bg, fg] = TILE_COLORS[value] ?? SUPER_TILE;
+  const [bg, fg] = tileColors(value);
   return (
     <motion.div
       className="absolute top-0 left-0"
@@ -129,12 +145,11 @@ function TileView({ value, idx, cell, pop }: TileViewProps) {
       {/* 数值变了就换 key 重新挂载，合并时弹一下 */}
       <motion.div
         key={value}
-        className="font-num grid size-full place-items-center rounded-lg font-bold tabular-nums select-none"
+        className="num grid size-full place-items-center rounded-lg font-semibold select-none"
         style={{
           background: bg,
           color: fg,
           fontSize: fontSizeFor(value, cell),
-          textShadow: fg === '#ffffff' ? '0 1px 2px rgba(0,0,0,0.28)' : undefined,
         }}
         initial={pop ? { scale: 1 } : false}
         animate={pop ? { scale: [1, 1.16, 1] } : { scale: 1 }}
@@ -325,111 +340,113 @@ export function Game2048Page() {
 
   return (
     <>
-      <PageHeader title="2048" subtitle="滑动合并相同数字 · 比本周最高分" action={<GameHeaderActions game="2048" />} />
+      <GamePageHeader game="2048" title="2048" subtitle="滑动合并相同数字 · 比本周最高分" />
 
-      <div className="mx-auto w-full" style={{ maxWidth: MAX_BOARD }}>
-        <div className="mb-3 flex items-center gap-2 text-sm">
-          <div className="glass-thin relative flex min-w-0 flex-1 items-baseline gap-1.5 rounded-2xl px-3 py-2">
-            <span className="text-xs text-fg-muted">得分</span>
-            <span className="font-num text-lg font-bold tabular-nums">{game.score}</span>
-            {gain && (
-              <motion.span
-                key={gain.key}
-                className="font-num pointer-events-none text-xs font-bold text-accent"
-                initial={{ opacity: 1, y: 0 }}
-                animate={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.6 }}
+      <GameStage
+        stats={
+          <StatRow
+            action={
+              <Button
+                variant="ghost"
+                className={`h-10 px-3.5 text-callout ${confirming ? 'text-danger' : ''}`}
+                onClick={onRestartClick}
+                disabled={connecting}
               >
-                +{gain.n}
-              </motion.span>
-            )}
-            <span className="ml-auto truncate text-xs text-fg-muted">最高 {shownBest}</span>
-          </div>
-          <Button
-            variant="ghost"
-            className={`h-10 shrink-0 px-3 text-sm ${confirming ? 'text-danger' : ''}`}
-            onClick={onRestartClick}
-            disabled={connecting}
+                {confirming ? '再点一次重开' : '新开一局'}
+              </Button>
+            }
           >
-            {confirming ? '再点一次重开' : '新开一局'}
-          </Button>
-        </div>
-      </div>
-
-      <div ref={wrapRef} className="w-full">
-        <div className="relative mx-auto" style={{ width: boardPx || undefined, height: boardPx || undefined }}>
-          <GlassCard
-            variant="thin"
-            className="absolute inset-0 touch-none overflow-hidden rounded-xl select-none"
-            role="application"
-            aria-label={`2048 棋盘，当前 ${game.score} 分。方向键或 WASD 移动，手机上滑动`}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
-            onPointerCancel={() => {
-              startRef.current = null;
-            }}
-          >
-            {cell > 0 && (
-              // 每局砖块 id 都从 1 开始，按种子换 key，新局不会接着旧局的动画
-              <div key={String(game.seed)} className="absolute" style={{ inset: GAP }}>
-                {Array.from({ length: SIZE * SIZE }, (_, i) => {
-                  const { x, y } = posOf(i, cell);
-                  return (
-                    <div
-                      key={i}
-                      className="surface-subtle absolute top-0 left-0 rounded-lg"
-                      style={{ width: cell, height: cell, transform: `translate(${x}px, ${y}px)` }}
-                    />
-                  );
-                })}
-                {/* 砖块放在同一个列表里，按 id 复用元素才能滑动；被合并掉的砖块先滑到目标格，再消失 */}
-                {!connecting &&
-                  [
-                    ...ghosts.map((g) => ({ id: g.id, value: g.value, idx: g.to, pop: false })),
-                    ...game.board.flatMap((t, i) => (t ? [{ id: t.id, value: t.value, idx: i, pop: merged.includes(t.id) }] : [])),
-                  ].map((t) => <TileView key={t.id} value={t.value} idx={t.idx} cell={cell} pop={t.pop} />)}
-              </div>
-            )}
-          </GlassCard>
-
-          {connecting && (
-            // 网络快时一闪而过，晚一点再显示，免得闪一下
-            <motion.div
-              className="pointer-events-none absolute inset-0 grid place-items-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-            >
-              <span className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">连接排行榜…</span>
-            </motion.div>
-          )}
-
-          {game.over && (
-            <div className="absolute inset-0 grid place-items-center p-6">
-              <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-                <h2 className="text-xl font-bold">走不动啦</h2>
-                <p className="text-sm text-fg-muted">
-                  本局 <span className="font-num text-lg font-bold text-fg">{game.score}</span> 分
-                  {newBest && (
-                    <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">新纪录</span>
-                  )}
-                </p>
-                <p className="text-xs text-fg-muted">
-                  最大 {game.maxTile} · 本机最高 {shownBest} 分
-                </p>
-                <RankResult game="2048" state={submitState} onRetry={retry} />
-                <Button className="h-11 w-full" onClick={restart}>
-                  再来一局
-                </Button>
-              </GlassCard>
+            <div className="relative">
+              <Stat label="得分" value={game.score} />
+              {gain && (
+                <motion.span
+                  key={gain.key}
+                  className="num pointer-events-none absolute -right-1 top-3 translate-x-full text-caption font-semibold text-fg-muted"
+                  initial={{ opacity: 1, y: 0 }}
+                  animate={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.6 }}
+                >
+                  +{gain.n}
+                </motion.span>
+              )}
             </div>
-          )}
-        </div>
-      </div>
+            <Stat label="最高" value={shownBest} className="text-fg-muted" />
+          </StatRow>
+        }
+        aside={<GameNote>{roundNote ?? '滑动或按方向键 · 相同数字相撞会合并 · 中途重开也计分'}</GameNote>}
+      >
+        <div ref={wrapRef} className="w-full">
+          <div className="relative mx-auto" style={{ width: boardPx || undefined, height: boardPx || undefined }}>
+            <div
+              className="absolute inset-0 touch-none overflow-hidden rounded-2xl bg-group select-none"
+              role="application"
+              aria-label={`2048 棋盘，当前 ${game.score} 分。方向键或 WASD 移动，手机上滑动`}
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => {
+                startRef.current = null;
+              }}
+            >
+              {cell > 0 && (
+                // 每局砖块 id 都从 1 开始，按种子换 key，新局不会接着旧局的动画
+                <div key={String(game.seed)} className="absolute" style={{ inset: GAP }}>
+                  {Array.from({ length: SIZE * SIZE }, (_, i) => {
+                    const { x, y } = posOf(i, cell);
+                    return (
+                      <div
+                        key={i}
+                        className="absolute top-0 left-0 rounded-lg bg-fg/[0.05]"
+                        style={{ width: cell, height: cell, transform: `translate(${x}px, ${y}px)` }}
+                      />
+                    );
+                  })}
+                  {/* 砖块放在同一个列表里，按 id 复用元素才能滑动；被合并掉的砖块先滑到目标格，再消失 */}
+                  {!connecting &&
+                    [
+                      ...ghosts.map((g) => ({ id: g.id, value: g.value, idx: g.to, pop: false })),
+                      ...game.board.flatMap((t, i) => (t ? [{ id: t.id, value: t.value, idx: i, pop: merged.includes(t.id) }] : [])),
+                    ].map((t) => <TileView key={t.id} value={t.value} idx={t.idx} cell={cell} pop={t.pop} />)}
+                </div>
+              )}
+            </div>
 
-      <p className="mt-3 text-center text-xs text-fg-muted">
-        {roundNote ?? '滑动或按方向键 · 相同数字相撞会合并 · 中途重开也计分'}
-      </p>
+            {connecting && (
+              // 网络快时一闪而过，晚一点再显示，免得闪一下
+              <motion.div
+                className="pointer-events-none absolute inset-0 grid place-items-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.4 }}
+              >
+                <OverlayPill>连接排行榜…</OverlayPill>
+              </motion.div>
+            )}
+
+            {game.over && (
+              <BoardOverlay>
+                <RoundResult
+                  variant="overlay"
+                  title="走不动啦"
+                  value={
+                    <>
+                      {game.score}
+                      <span className="ml-1 text-headline font-medium text-fg-muted">分</span>
+                    </>
+                  }
+                  badge={newBest ? '新纪录' : undefined}
+                  meta={`最大 ${game.maxTile} · 本机最高 ${shownBest} 分`}
+                  rank={<RankResult game="2048" state={submitState} onRetry={retry} />}
+                  actions={
+                    <Button className={RESULT_BTN} onClick={restart}>
+                      再来一局
+                    </Button>
+                  }
+                />
+              </BoardOverlay>
+            )}
+          </div>
+        </div>
+      </GameStage>
     </>
   );
 }

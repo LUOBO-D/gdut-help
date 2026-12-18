@@ -6,185 +6,164 @@ import {
   nextUpcomingExam,
   selectionCountdownText,
   selectionStatus,
-  today,
-  weekOf,
 } from '@gduthelp/shared';
-import { motion } from 'motion/react';
+import { motion, type Variants } from 'motion/react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { GlassCard } from '../../components/GlassCard';
+import { ContentSheet, ROW_LIST, Section } from '../../components/ContentSheet';
 import { ChevronRightIcon } from '../../components/icons';
-import { useAuth } from '../../lib/auth-store';
-import { useCourseSelections, useExams, useTimetable, useTodos } from '../../lib/queries';
+import { useCourseSelections, useExams, useTodos } from '../../lib/queries';
 import { useNow } from '../../lib/use-now';
-import { stagger } from '../../motion/presets';
-import { NotificationsButton } from './NotificationsButton';
+import { TodayClasses } from './TodayClasses';
+import { TodayHero } from './TodayHero';
 import { TodayMealCard } from './TodayMealCard';
 import { TodayMoodCard } from './TodayMoodCard';
-import { TodayScheduleCard } from './TodayScheduleCard';
 import { TodoSummaryCard } from './TodoSummaryCard';
-import { WeatherHero } from './WeatherHero';
+import { useTodaySchedule } from './use-today-schedule';
 
-function greeting(h: number): string {
-  if (h < 5) return '夜深了';
-  if (h < 11) return '早上好';
-  if (h < 13) return '中午好';
-  if (h < 18) return '下午好';
-  return '晚上好';
+const EASE_OUT: [number, number, number, number] = [0.2, 0.8, 0.2, 1];
+
+/** 内容页里的分区依次浮上来：只动位置和透明度，很轻 */
+const rise: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  show: (i: number) => ({ opacity: 1, y: 0, transition: { duration: 0.32, delay: 0.06 + i * 0.05, ease: EASE_OUT } }),
+};
+
+/**
+ * 今天：「天光」布局的样板页。
+ * 天空上：日期、问候、温度、现在这一节课、天光轴；
+ * 内容页里：提醒 → 接下来 → 待办 → 餐食推荐 → 心情（电脑上分两栏）。
+ */
+export function TodayPage() {
+  const now = useNow(30_000);
+  const schedule = useTodaySchedule(now);
+  const hour = now.getHours();
+  // 饭点（11:00–13:00 / 17:00–19:00）给餐食推荐打一个「饭点」
+  const mealPriority = (hour >= 11 && hour < 13) || (hour >= 17 && hour < 19);
+
+  const blocks = {
+    alerts: <TodayAlerts now={now} />,
+    classes: <TodayClasses schedule={schedule} now={now} />,
+    todo: <TodoSummaryCard />,
+    meal: <TodayMealCard mealPriority={mealPriority} />,
+    mood: <TodayMoodCard />,
+  };
+
+  return (
+    <div>
+      <TodayHero schedule={schedule} now={now} />
+      <ContentSheet className="mt-7">
+        <div className="grid grid-cols-1 gap-7 xl:grid-cols-12 xl:gap-x-10">
+          <div className="space-y-7 xl:col-span-7">
+            <Rise i={0} className="xl:hidden">
+              {blocks.alerts}
+            </Rise>
+            <Rise i={1}>{blocks.classes}</Rise>
+            <Rise i={2}>{blocks.todo}</Rise>
+          </div>
+          <div className="space-y-7 xl:col-span-5">
+            <Rise i={0} className="hidden xl:block">
+              {blocks.alerts}
+            </Rise>
+            <Rise i={3}>{blocks.meal}</Rise>
+            <Rise i={4}>{blocks.mood}</Rise>
+          </div>
+        </div>
+      </ContentSheet>
+    </div>
+  );
 }
 
-const dateFormat = new Intl.DateTimeFormat('zh-CN', {
-  month: 'long',
-  day: 'numeric',
-  weekday: 'long',
-  timeZone: 'Asia/Shanghai',
-});
+function Rise({ i, className = '', children }: { i: number; className?: string; children: ReactNode }) {
+  return (
+    <motion.div className={`empty:hidden ${className}`} variants={rise} custom={i} initial="hidden" animate="show">
+      {children}
+    </motion.div>
+  );
+}
 
-export function TodayPage() {
-  const user = useAuth((s) => s.user);
-  const now = useNow();
-  const semester = useTimetable().data?.semester;
+/** 提醒：7 天内截止的紧急待办、下一场考试、正在进行或一周内开始的选课。没有就不显示 */
+function TodayAlerts({ now }: { now: Date }) {
   const exams = useExams().data?.exams;
   const selections = useCourseSelections().data;
   const todos = useTodos().data;
-  const week = semester ? weekOf(semester, today(now)) : null;
-  const nextExam = exams ? nextUpcomingExam(exams, now) : null;
-  const nextSelectionCandidate = selections ? nextActiveSelection(selections, now) : null;
-  const nextSelection =
-    nextSelectionCandidate &&
-    (selectionStatus(nextSelectionCandidate, now) === 'ongoing' ||
-      new Date(nextSelectionCandidate.startAt).getTime() - now.getTime() <= 7 * 24 * 3600_000)
-      ? nextSelectionCandidate
-      : null;
-  const hour = now.getHours();
-  // 饭点时段（11:00–13:00 / 17:00–19:00）在餐食卡片打上轻盈「饭点」提示，不再打乱页面排版顺序
-  const mealPriority = (hour >= 11 && hour < 13) || (hour >= 17 && hour < 19);
 
-  // 7 天内截止的 P1 紧急待办
-  const urgentDdl = todos
+  const nextExam = exams ? nextUpcomingExam(exams, now) : null;
+  const candidate = selections ? nextActiveSelection(selections, now) : null;
+  const nextSelection =
+    candidate &&
+    (selectionStatus(candidate, now) === 'ongoing' ||
+      new Date(candidate.startAt).getTime() - now.getTime() <= 7 * 24 * 3600_000)
+      ? candidate
+      : null;
+
+  const urgent = todos
     ?.filter((t) => !t.completedAt && t.priority === 1 && t.dueAt)
     .map((t) => ({ todo: t, due: new Date(t.dueAt!) }))
     .filter(({ due }) => due.getTime() - now.getTime() <= 7 * 24 * 3600_000)
     .sort((a, b) => a.due.getTime() - b.due.getTime())[0];
 
-  const ddlBadge = urgentDdl
+  const ddl = urgent
     ? (() => {
-        const diffMs = urgentDdl.due.getTime() - now.getTime();
-        if (diffMs < 0) return '已逾期';
-        const days = dayOffset(urgentDdl.due, now);
-        if (days === 0) return `今天 ${formatWhen(urgentDdl.due, now).replace(/^今天\s*/, '')} 截止`;
-        if (days === 1) return '还剩 1 天';
+        if (urgent.due.getTime() < now.getTime()) return '已逾期';
+        const days = dayOffset(urgent.due, now);
+        if (days === 0) return `今天 ${formatWhen(urgent.due, now).replace(/^今天\s*/, '')} 截止`;
         return `还剩 ${days} 天`;
       })()
     : null;
 
-  const hasAlerts = Boolean((urgentDdl && ddlBadge) || nextExam || nextSelection);
+  if (!(urgent && ddl) && !nextExam && !nextSelection) return null;
 
   return (
-    <div className="space-y-4">
-      {/* 顶部问候区：左对齐日期+称呼，右侧居中配对通知与个人入口 */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-wide text-fg-muted">
-            {dateFormat.format(now)}
-            {week !== null && ` · 第 ${week} 周`}
-          </p>
-          <h1 className="mt-1 truncate text-[26px] font-bold leading-tight tracking-tight sm:text-[28px]">
-            {greeting(hour)}，{user?.nickname}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <NotificationsButton />
-          <Link
-            to="/me"
-            className="glass-thin grid size-10 place-items-center rounded-full! text-sm font-semibold xl:hidden"
-            aria-label="我的"
-          >
-            {user?.nickname.slice(0, 1)}
-          </Link>
-        </div>
-      </header>
-
-      {/* 轻盈状态栏：单行校区天气 + 仅在有紧急 DDL / 考试时出现的整齐提醒条 */}
-      <div className="space-y-2.5">
-        <WeatherHero />
-
-        {hasAlerts && (
-          <GlassCard variant="thin" className="divide-y divide-current/8 overflow-hidden rounded-2xl!">
-            {urgentDdl && ddlBadge && (
-              <Link
-                to="/todo"
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-opacity hover:opacity-85"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-full bg-danger" aria-hidden />
-                  <span className="truncate font-medium">{urgentDdl.todo.title}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 font-num font-medium text-danger tabular-nums">
-                  {ddlBadge}
-                  <ChevronRightIcon size={13} />
-                </span>
-              </Link>
-            )}
-            {nextExam && (
-              <Link
-                to="/study?tab=exam"
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-opacity hover:opacity-85"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-                  <span className="truncate font-medium">考试：{nextExam.courseName}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 font-num font-medium text-accent tabular-nums">
-                  {examCountdownText(nextExam, now)}
-                  <ChevronRightIcon size={13} />
-                </span>
-              </Link>
-            )}
-            {nextSelection && (
-              <Link
-                to="/study?tab=reviews"
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-opacity hover:opacity-85"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={`size-1.5 shrink-0 rounded-full ${
-                      selectionStatus(nextSelection, now) === 'ongoing' ? 'bg-emerald-500' : 'bg-accent'
-                    }`}
-                    aria-hidden
-                  />
-                  <span className="truncate font-medium">选课：{nextSelection.title}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 font-num font-medium text-accent tabular-nums">
-                  {selectionCountdownText(nextSelection, now)}
-                  <ChevronRightIcon size={13} />
-                </span>
-              </Link>
-            )}
-          </GlassCard>
+    <Section title="提醒">
+      <ul className={ROW_LIST}>
+        {urgent && ddl && (
+          <AlertRow to="/todo" dot="bg-danger" title={urgent.todo.title} meta={ddl} metaClass="font-semibold text-danger" />
         )}
-      </div>
+        {nextExam && (
+          <AlertRow
+            to="/study?tab=exam"
+            dot="bg-amber-500"
+            title={`考试 · ${nextExam.courseName}`}
+            meta={examCountdownText(nextExam, now)}
+          />
+        )}
+        {nextSelection && (
+          <AlertRow
+            to="/study?tab=reviews"
+            dot={selectionStatus(nextSelection, now) === 'ongoing' ? 'bg-emerald-500' : 'bg-fg-subtle'}
+            title={`选课 · ${nextSelection.title}`}
+            meta={selectionCountdownText(nextSelection, now)}
+          />
+        )}
+      </ul>
+    </Section>
+  );
+}
 
-      {/*
-        主内容区：
-        - 手机端：单列全宽呼吸流（今日课程焦点 → 待办 → 餐食推荐 → 心情横条），零窄半栏挤压；
-        - 桌面端：7:5 对称双栏（左栏「学习与任务」、右栏「生活与状态」），零空缺孤洞。
-      */}
-      <motion.div
-        className="grid grid-cols-1 gap-4 xl:grid-cols-12 xl:items-start xl:gap-5"
-        variants={stagger.container}
-        initial="hidden"
-        animate="show"
-      >
-        <motion.div className="space-y-4 xl:col-span-7" variants={stagger.container}>
-          <TodayScheduleCard />
-          <TodoSummaryCard />
-        </motion.div>
-
-        <motion.div className="space-y-4 xl:col-span-5" variants={stagger.container}>
-          <TodayMealCard mealPriority={mealPriority} />
-          <TodayMoodCard />
-        </motion.div>
-      </motion.div>
-    </div>
+function AlertRow({
+  to,
+  dot,
+  title,
+  meta,
+  metaClass = 'text-fg-muted',
+}: {
+  to: string;
+  dot: string;
+  title: string;
+  meta: string;
+  metaClass?: string;
+}) {
+  return (
+    <li>
+      <Link to={to} className="flex min-h-12 items-center gap-3 py-1.5 transition-opacity hover:opacity-80">
+        <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-body">{title}</span>
+        <span className={`num inline-flex shrink-0 items-center gap-0.5 text-caption ${metaClass}`}>
+          {meta}
+          <ChevronRightIcon size={14} className="text-fg-subtle" />
+        </span>
+      </Link>
+    </li>
   );
 }

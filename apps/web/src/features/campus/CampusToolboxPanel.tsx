@@ -5,10 +5,11 @@ import {
   type CampusServiceLink,
   type CampusWechatEntry,
 } from '@gduthelp/shared';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentType, type SVGProps } from 'react';
 import { useNavigate } from 'react-router';
-import { GlassCard } from '../../components/GlassCard';
+import { ROW_LIST, Section } from '../../components/ContentSheet';
 import {
+  BookOpenIcon,
   ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
@@ -18,20 +19,23 @@ import {
   XIcon,
 } from '../../components/icons';
 import { toast } from '../../lib/toast-store';
+import { GiftIcon, GridIcon, TrainIcon, WrenchIcon } from './CampusIcons';
 
 type CategoryFilter = 'all' | CampusServiceCategory;
+type IconComp = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
-const CATEGORY_META: { id: CampusServiceCategory; title: string; short: string }[] = [
-  { id: 'benefits', title: '正版软件与广工学生福利', short: '福利正版' },
-  { id: 'academic', title: '论文文献、图书与学习直达', short: '论文学习' },
-  { id: 'life', title: '校园生活、缴费报修与黄页', short: '生活报修' },
-  { id: 'transit', title: '地铁公交与跨校区出行', short: '出行换乘' },
+const CATEGORY_META: { id: CampusServiceCategory; title: string; short: string; icon: IconComp }[] = [
+  { id: 'benefits', title: '正版软件与广工学生福利', short: '福利正版', icon: GiftIcon },
+  { id: 'academic', title: '论文文献、图书与学习直达', short: '论文学习', icon: BookOpenIcon },
+  { id: 'life', title: '校园生活、缴费报修与黄页', short: '生活报修', icon: WrenchIcon },
+  { id: 'transit', title: '地铁公交与跨校区出行', short: '出行换乘', icon: TrainIcon },
 ];
 
-const NETWORK_BADGE: Record<CampusNetworkScope, { label: string; className: string }> = {
-  public: { label: '公网直达', className: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
-  campus: { label: '仅校园网', className: 'bg-amber-500/16 text-amber-700 dark:text-amber-300' },
-  vpn: { label: '校外接入', className: 'bg-sky-500/15 text-sky-600 dark:text-sky-300' },
+/** 网络范围：一颗小圆点 + 字，不再用彩色胶囊 */
+const NETWORK_BADGE: Record<CampusNetworkScope, { label: string; dot: string }> = {
+  public: { label: '公网直达', dot: 'bg-emerald-500' },
+  campus: { label: '仅校园网', dot: 'bg-amber-500' },
+  vpn: { label: '校外接入', dot: 'bg-fg-subtle' },
 };
 
 const WECHAT_PREFIX: Record<CampusWechatEntry['type'], string> = {
@@ -40,10 +44,13 @@ const WECHAT_PREFIX: Record<CampusWechatEntry['type'], string> = {
   wecom: '复制企微名',
 };
 
+/** 行里的次要操作：安静的小按钮 */
+const ACTION = 'inline-flex h-8 items-center gap-1 rounded-full bg-group px-3 text-caption font-medium text-fg transition-colors hover:bg-[var(--group-bg-hover)]';
+
 /**
  * 广工实用百宝箱：
  * 收录广工正版软件、学生邮箱与开发者教育福利、CARSI 免 VPN 下论文、电精灵/校园卡/企业微信等高频刚需，
- * 每项均配备直达入口或一键复制公众号 + 可展开分步获取教程，告别泛泛的部门通告栏。
+ * 每项均配备直达入口或一键复制公众号 + 可展开分步获取教程。
  */
 export function CampusToolboxPanel() {
   const navigate = useNavigate();
@@ -81,6 +88,12 @@ export function CampusToolboxPanel() {
     })).filter((s) => s.items.length > 0);
   }, [filtered]);
 
+  const counts = useMemo(() => {
+    const out: Record<string, number> = { all: GDUT_CAMPUS_SERVICES.length };
+    for (const item of GDUT_CAMPUS_SERVICES) out[item.category] = (out[item.category] ?? 0) + 1;
+    return out;
+  }, []);
+
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -94,86 +107,88 @@ export function CampusToolboxPanel() {
     }
   };
 
+  const filters: { id: CategoryFilter; short: string; icon: IconComp }[] = [
+    { id: 'all', short: '全部', icon: GridIcon },
+    ...CATEGORY_META.map((m) => ({ id: m.id, short: m.short, icon: m.icon })),
+  ];
+
   return (
-    <div className="space-y-4">
-      {/* 快捷搜索 + 分类筛选 */}
-      <div className="space-y-2.5">
-        <div className="glass-thin flex items-center gap-2 rounded-2xl px-3.5 py-2.5">
+    <div className="space-y-7">
+      {/* 搜索 + 分类：一排图标，一眼能扫 */}
+      <div className="space-y-4">
+        <div className="flex h-11 items-center gap-2 rounded-2xl bg-group px-3.5">
           <SearchIcon size={16} className="shrink-0 text-fg-muted" />
           <input
             type="search"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜学生邮箱、WPS、GitHub、知网、二课、电精灵、医保…"
-            className="w-full bg-transparent text-sm outline-none placeholder:text-fg-muted/75"
+            placeholder="搜百宝箱：邮箱、WPS、GitHub、知网…"
+            aria-label="搜索校园服务"
+            className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-fg-subtle"
           />
           {keyword && (
-            <button
-              type="button"
-              onClick={() => setKeyword('')}
-              aria-label="清空搜索"
-              className="text-fg-muted hover:text-fg"
-            >
+            <button type="button" onClick={() => setKeyword('')} aria-label="清空搜索" className="text-fg-muted hover:text-fg">
               <XIcon size={15} />
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCategory('all')}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              category === 'all' ? 'bg-accent text-accent-fg' : 'glass-thin text-fg-muted hover:text-fg'
-            }`}
-          >
-            全部 ({GDUT_CAMPUS_SERVICES.length})
-          </button>
-          {CATEGORY_META.map((meta) => (
-            <button
-              key={meta.id}
-              type="button"
-              onClick={() => setCategory(meta.id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                category === meta.id ? 'bg-accent text-accent-fg' : 'glass-thin text-fg-muted hover:text-fg'
-              }`}
-            >
-              {meta.short}
-            </button>
-          ))}
+        <div className="grid grid-cols-5 gap-1 xl:max-w-xl" role="radiogroup" aria-label="分类">
+          {filters.map(({ id, short, icon: CatIcon }) => {
+            const active = category === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setCategory(id)}
+                className="group flex flex-col items-center gap-1.5 rounded-2xl py-1.5"
+              >
+                <span
+                  className={`grid size-12 place-items-center rounded-2xl transition-colors ${
+                    active ? 'bg-fg text-fg-inverse' : 'bg-group text-fg group-hover:bg-[var(--group-bg-hover)]'
+                  }`}
+                >
+                  <CatIcon size={22} />
+                </span>
+                <span className={`text-label ${active ? 'text-fg' : 'font-medium text-fg-muted'}`}>
+                  {short}
+                  <span className="num ml-0.5 text-micro text-fg-subtle">{counts[id] ?? 0}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {sections.length === 0 ? (
-        <GlassCard className="p-6 text-center text-sm text-fg-muted">
-          没有找到匹配「{keyword.trim()}」的校园服务，试试搜「邮箱」「知网」「电精灵」或「WPS」
-        </GlassCard>
+        <p className="py-8 text-center text-callout text-fg-muted">
+          没有找到「{keyword.trim()}」，试试搜「邮箱」「知网」「电精灵」或「WPS」
+        </p>
       ) : (
-        <div className="space-y-5">
-          {sections.map((section) => (
-            <section key={section.id} className="space-y-2.5">
-              <h2 className="px-1 text-xs font-semibold tracking-wide text-fg-muted">{section.title}</h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {section.items.map((item) => (
-                  <ServiceCard
-                    key={item.id}
-                    item={item}
-                    expanded={Boolean(expandedIds[item.id]) || Boolean(trimmed && item.steps?.length)}
-                    onToggleSteps={() => toggleExpanded(item.id)}
-                    onCopy={copyText}
-                    onNavigateMap={(q) => void navigate(`/map?q=${encodeURIComponent(q)}`)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        sections.map((section) => (
+          <Section key={section.id} title={section.title} meta={section.items.length}>
+            <ul className={`${ROW_LIST} xl:grid xl:grid-cols-2 xl:gap-x-10 xl:divide-y-0`}>
+              {section.items.map((item) => (
+                <ServiceRow
+                  key={item.id}
+                  item={item}
+                  expanded={Boolean(expandedIds[item.id]) || Boolean(trimmed && item.steps?.length)}
+                  onToggleSteps={() => toggleExpanded(item.id)}
+                  onCopy={copyText}
+                  onNavigateMap={(q) => void navigate(`/map?q=${encodeURIComponent(q)}`)}
+                />
+              ))}
+            </ul>
+          </Section>
+        ))
       )}
     </div>
   );
 }
 
-function ServiceCard({
+function ServiceRow({
   item,
   expanded,
   onToggleSteps,
@@ -190,81 +205,33 @@ function ServiceCard({
   const hasGuide = Boolean((item.steps && item.steps.length > 0) || item.note);
 
   return (
-    <GlassCard className="flex flex-col justify-between gap-3 p-4">
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-[15px] font-semibold leading-snug">{item.title}</h3>
-          <div className="flex shrink-0 flex-wrap justify-end gap-1">
-            {net && (
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${net.className}`}>
-                {net.label}
-              </span>
-            )}
-            {item.badge && (
-              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
-                {item.badge}
-              </span>
-            )}
-          </div>
+    <li className="py-3.5 xl:border-b xl:border-hairline">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="min-w-0 text-headline">{item.title}</h3>
+        <div className="flex shrink-0 items-center gap-2 pt-1 text-micro font-medium text-fg-muted">
+          {item.badge && <span className="font-semibold text-fg">{item.badge}</span>}
+          {net && (
+            <span className="inline-flex items-center gap-1">
+              <span className={`size-1.5 rounded-full ${net.dot}`} aria-hidden="true" />
+              {net.label}
+            </span>
+          )}
         </div>
-
-        <p className="text-xs font-medium text-fg-muted">{item.subtitle}</p>
-        <p className="text-xs leading-relaxed text-fg-muted/90">{item.detail}</p>
-
-        {/* 可展开的分步实操教程 */}
-        {hasGuide && (
-          <div className="pt-0.5">
-            <button
-              type="button"
-              onClick={onToggleSteps}
-              aria-expanded={expanded}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent transition-opacity hover:opacity-80"
-            >
-              <ChevronRightIcon
-                size={13}
-                className={`transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}
-              />
-              <span>
-                {expanded ? '收起获取教程' : `查看获取教程${item.steps?.length ? `（${item.steps.length} 步）` : ''}`}
-              </span>
-            </button>
-
-            {expanded && (
-              <div className="surface-subtle mt-2 space-y-2 rounded-2xl p-3 text-xs">
-                {item.steps && item.steps.length > 0 && (
-                  <ol className="space-y-1.5">
-                    {item.steps.map((step, i) => (
-                      <li key={i} className="flex items-start gap-2 leading-relaxed text-fg/90">
-                        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-accent/18 font-num text-[10px] font-bold text-accent tabular-nums">
-                          {i + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {item.note && (
-                  <p className="rounded-xl bg-amber-500/12 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
-                    提示：{item.note}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
+      <p className="mt-0.5 text-callout text-fg-muted">{item.subtitle}</p>
+      <p className="mt-1 text-caption text-fg-subtle">{item.detail}</p>
 
-      {/* 直达按钮区 */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+      {/* 直达操作：入口是文字链接，其余是安静的小按钮 */}
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         {item.url && (
           <a
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
+            className="inline-flex h-8 items-center gap-1 pr-2 text-callout font-semibold text-accent transition-opacity hover:opacity-80"
           >
-            <ExternalLinkIcon size={12} />
             {item.urlLabel ?? '打开入口'}
+            <ExternalLinkIcon size={13} />
           </a>
         )}
 
@@ -272,61 +239,78 @@ function ServiceCard({
           <button
             type="button"
             onClick={() => void onCopy(item.wechat!.copyText, WECHAT_PREFIX[item.wechat!.type].replace('复制', ''))}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-85 ${
-              item.url ? 'bg-accent/15 text-accent' : 'bg-accent text-accent-fg'
-            }`}
+            className={ACTION}
           >
-            <CopyIcon size={12} />
+            <CopyIcon size={13} />
             {WECHAT_PREFIX[item.wechat.type]}：{item.wechat.copyText}
           </button>
         )}
 
         {item.phone && (
           <>
-            <a
-              href={`tel:${item.phone}`}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-num text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 ${
-                item.url || item.wechat ? 'bg-accent/15 text-accent' : 'bg-accent text-accent-fg'
-              }`}
-            >
-              <PhoneIcon size={12} />
+            <a href={`tel:${item.phone}`} className={`${ACTION} num`}>
+              <PhoneIcon size={13} />
               {item.phone}
             </a>
-            <button
-              type="button"
-              onClick={() => void onCopy(item.phone!, '电话')}
-              className="surface-subtle surface-subtle-hover inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-fg-muted"
-            >
-              <CopyIcon size={12} />
+            <button type="button" onClick={() => void onCopy(item.phone!, '电话')} className={`${ACTION} text-fg-muted`}>
+              <CopyIcon size={13} />
               复制电话
             </button>
           </>
         )}
 
         {item.extraLinks?.map((extra) => (
-          <a
-            key={extra.url}
-            href={extra.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="surface-subtle surface-subtle-hover inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-fg-muted hover:text-fg"
-          >
-            <ExternalLinkIcon size={11} />
+          <a key={extra.url} href={extra.url} target="_blank" rel="noopener noreferrer" className={`${ACTION} text-fg-muted`}>
+            <ExternalLinkIcon size={12} />
             {extra.label}
           </a>
         ))}
 
         {item.mapQuery && (
-          <button
-            type="button"
-            onClick={() => onNavigateMap(item.mapQuery!)}
-            className="surface-subtle surface-subtle-hover inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-accent"
-          >
-            <NavigationIcon size={12} />
+          <button type="button" onClick={() => onNavigateMap(item.mapQuery!)} className={ACTION}>
+            <NavigationIcon size={13} />
             3D 导航
           </button>
         )}
       </div>
-    </GlassCard>
+
+      {/* 可展开的分步实操教程 */}
+      {hasGuide && (
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={onToggleSteps}
+            aria-expanded={expanded}
+            className="inline-flex h-8 items-center gap-1 text-caption font-medium text-fg-muted transition-colors hover:text-fg"
+          >
+            <ChevronRightIcon size={14} className={`transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`} />
+            <span className="num">
+              {expanded ? '收起获取教程' : `查看获取教程${item.steps?.length ? `（${item.steps.length} 步）` : ''}`}
+            </span>
+          </button>
+
+          {expanded && (
+            <div className="mt-1 space-y-2 rounded-2xl bg-group p-3.5">
+              {item.steps && item.steps.length > 0 && (
+                <ol className="space-y-2">
+                  {item.steps.map((step, i) => (
+                    <li key={i} className="flex items-start gap-2.5 text-caption text-fg">
+                      <span className="num w-4 shrink-0 pt-px text-right text-caption font-semibold text-fg-subtle">{i + 1}</span>
+                      <span className="min-w-0 flex-1">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {item.note && (
+                <p className="flex gap-2 border-t border-hairline pt-2 text-caption text-fg-muted">
+                  <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                  <span>提示：{item.note}</span>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

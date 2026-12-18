@@ -90,9 +90,9 @@ function ExamImportForm({ exams, onDone }: { exams: Exam[]; onDone: () => void }
 
   return (
     <div className="space-y-4 pb-2">
-      {isNative && <JwExamFetch onData={(raw, sem) => handleRaw(raw, sem)} />}
+      {isNative && <JwExamFetch primary={!parsed} onData={(raw, sem) => handleRaw(raw, sem)} />}
 
-      {jwEmptyHint && <p className="rounded-2xl bg-amber-400/20 p-3 text-sm leading-relaxed">{jwEmptyHint}</p>}
+      {jwEmptyHint && <p className="rounded-2xl bg-group p-3 text-sm leading-relaxed">{jwEmptyHint}</p>}
 
       {isNative ? (
         <details className="text-sm">
@@ -108,9 +108,9 @@ function ExamImportForm({ exams, onDone }: { exams: Exam[]; onDone: () => void }
       {parsed && (
         <div className="space-y-3 text-sm">
           {parsed.warnings.length > 0 && (
-            <div className="rounded-2xl bg-amber-400/18 p-3 text-xs leading-relaxed">
+            <div className="rounded-2xl bg-group p-3 text-xs leading-relaxed">
               {parsed.warnings.slice(0, 4).map((w) => (
-                <p key={w}>⚠️ {w}</p>
+                <p key={w} className="flex gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /><span>{w}</span></p>
               ))}
             </div>
           )}
@@ -139,7 +139,7 @@ function ExamImportForm({ exams, onDone }: { exams: Exam[]; onDone: () => void }
 
       {submit.error && <p className="text-sm text-danger">{submit.error instanceof ApiError ? submit.error.message : '导入失败'}</p>}
 
-      <Button className="w-full" disabled={!diff || !!nothingToDo} loading={submit.isPending} onClick={() => submit.mutate()}>
+      <Button variant={diff || !isNative ? 'primary' : 'ghost'} className="w-full" disabled={!diff || !!nothingToDo} loading={submit.isPending} onClick={() => submit.mutate()}>
         {nothingToDo ? '考试安排没有变化' : '确认导入'}
       </Button>
     </div>
@@ -166,7 +166,7 @@ function ManualPasteArea({
         value={text}
         onChange={(e) => onChange(e.target.value)}
       />
-      <label className="glass-thin inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium">
+      <label className="bg-group inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium">
         <span>选择 JSON / 表格文件</span>
         <input type="file" accept=".json,.txt,.html,.tsv" className="sr-only" onChange={onFile} />
       </label>
@@ -176,7 +176,7 @@ function ManualPasteArea({
 
 type FetchState = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'done'; semester: string } | { kind: 'error'; text: string };
 
-function JwExamFetch({ onData }: { onData: (raw: string, semesterName: string) => void }) {
+function JwExamFetch({ onData, primary }: { onData: (raw: string, semesterName: string) => void; primary: boolean }) {
   const [state, setState] = useState<FetchState>({ kind: 'idle' });
 
   const run = async () => {
@@ -211,7 +211,7 @@ function JwExamFetch({ onData }: { onData: (raw: string, semesterName: string) =
 
   return (
     <div className="space-y-1.5">
-      <Button className="w-full" loading={state.kind === 'busy'} onClick={() => void run()}>
+      <Button variant={primary ? 'primary' : 'ghost'} className="w-full" loading={state.kind === 'busy'} onClick={() => void run()}>
         从教务系统读取考试安排
       </Button>
       <p className="text-xs leading-relaxed text-fg-muted">
@@ -236,7 +236,7 @@ function ExamDiffGroup({ title, items }: { title: string; items: ImportedExam[] 
       </p>
       <ul className="mt-1.5 space-y-1.5">
         {items.map((exam) => (
-          <li key={exam.importKey} className="glass-thin rounded-xl p-2.5">
+          <li key={exam.importKey} className="rounded-xl bg-group px-3 py-2.5">
             <p className="font-medium">
               {exam.courseName}
               {exam.examType && <span className="ml-1.5 text-xs font-normal text-fg-muted">{exam.examType}</span>}

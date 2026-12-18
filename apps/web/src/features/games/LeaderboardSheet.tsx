@@ -11,11 +11,14 @@ import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/Button';
+import { ROW_LIST } from '../../components/ContentSheet';
 import { Sheet } from '../../components/Sheet';
 import { SkeletonBlock } from '../../components/Skeleton';
+import { Segmented } from '../../components/TextTabs';
 import { ApiError, NETWORK_ERROR } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { spring } from '../../motion/presets';
+import { GameIcon } from './GameIcons';
 import { formatGameValue, periodWord, useLeaderboard } from './session';
 
 const SHORT_TITLE: Record<BoardGameId, string> = {
@@ -35,8 +38,6 @@ const GAME_RULES: Record<BoardGameId, string> = {
   schulte: '取今天最快一局 · 每局换排列',
 };
 
-const MEDALS = ['🥇', '🥈', '🥉'];
-
 /** 'd:2026-12-18' → 12月18日；'w:2026-12-14' → 12月14日–20日 */
 function periodText(period: string): string {
   const date = period.slice(2);
@@ -54,17 +55,17 @@ function errorText(err: unknown): string {
   return err instanceof Error && err.message ? err.message : '排行榜加载失败';
 }
 
+/** 名次：第 1 名墨色实心圆，第 2、3 名细圈，其余只写数字 */
 function RankBadge({ rank }: { rank: number }) {
-  const medal = MEDALS[rank - 1];
-  if (medal) {
-    return (
-      <span className="grid w-7 shrink-0 place-items-center text-xl leading-none" aria-label={`第 ${rank} 名`}>
-        {medal}
-      </span>
-    );
-  }
+  const base = 'num grid size-7 shrink-0 place-items-center rounded-full leading-none';
+  const look =
+    rank === 1
+      ? 'bg-fg text-[13px] font-bold text-fg-inverse'
+      : rank <= 3
+        ? 'text-[13px] font-bold text-fg ring-[1.5px] ring-fg/70 ring-inset'
+        : 'text-caption font-medium text-fg-subtle';
   return (
-    <span className="font-num grid w-7 shrink-0 place-items-center text-sm font-bold tabular-nums text-fg-muted" aria-label={`第 ${rank} 名`}>
+    <span className={`${base} ${look}`} aria-label={`第 ${rank} 名`}>
       {rank}
     </span>
   );
@@ -72,21 +73,18 @@ function RankBadge({ rank }: { rank: number }) {
 
 function Row({ game, entry, showCampus }: { game: BoardGameId; entry: LeaderboardEntry; showCampus: boolean }) {
   const campus = showCampus ? findCampus(entry.campusId)?.name : undefined;
+  const top = entry.rank <= 3;
   return (
-    <li
-      className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
-        entry.isMe ? 'bg-accent/15 ring-1 ring-accent/45' : 'surface-subtle'
-      }`}
-    >
+    <li className={`flex min-h-14 items-center gap-3 py-2 ${entry.isMe ? '-mx-3 rounded-2xl bg-group px-3' : ''}`}>
       <RankBadge rank={entry.rank} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{entry.nickname}</span>
-          {entry.isMe && <span className="shrink-0 rounded-full bg-accent px-1.5 py-px text-[10px] font-semibold text-accent-fg">我</span>}
+          <span className={`truncate text-body ${top || entry.isMe ? 'font-semibold' : ''}`}>{entry.nickname}</span>
+          {entry.isMe && <span className="shrink-0 text-label text-fg-muted">· 我</span>}
         </div>
-        {campus && <div className="truncate text-[11px] text-fg-muted">{campus}</div>}
+        {campus && <div className="truncate text-caption text-fg-muted">{campus}</div>}
       </div>
-      <span className="font-num shrink-0 text-sm font-bold tabular-nums">{formatGameValue(game, entry.value)}</span>
+      <span className={`num shrink-0 text-body ${top ? 'font-semibold' : 'text-fg-muted'}`}>{formatGameValue(game, entry.value)}</span>
     </li>
   );
 }
@@ -125,19 +123,19 @@ export function LeaderboardSheet({ open, onClose, initialGame }: LeaderboardShee
 
   let body;
   if (offline) {
-    body = <p className="py-10 text-center text-sm text-fg-muted">没连上网，联网后再来看排行榜</p>;
+    body = <p className="py-10 text-center text-callout text-fg-muted">没连上网，联网后再来看排行榜</p>;
   } else if (data) {
     body =
       data.items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-fg-muted">还没有人上榜，快去抢第一 🏁</p>
+        <p className="py-10 text-center text-callout text-fg-muted">还没有人上榜，快去抢第一</p>
       ) : (
-        <ol className="space-y-1.5" aria-label={`${GAME_DEFS[game].title}${periodWord(game)}排行`}>
+        <ol className={ROW_LIST} aria-label={`${GAME_DEFS[game].title}${periodWord(game)}排行`}>
           {data.items.map((entry) => (
             <Row key={entry.rank} game={game} entry={entry} showCampus={canScope && effectiveScope === 'school'} />
           ))}
           {data.me && !meInList && (
             <>
-              <li className="py-1 text-center text-xs text-fg-muted" aria-hidden="true">
+              <li className="py-1 text-center text-caption text-fg-subtle" aria-hidden="true">
                 ⋯
               </li>
               <Row
@@ -152,7 +150,7 @@ export function LeaderboardSheet({ open, onClose, initialGame }: LeaderboardShee
   } else if (query.isError) {
     body = (
       <div className="space-y-3 py-8 text-center">
-        <p className="text-sm text-fg-muted">{errorText(query.error)}</p>
+        <p className="text-callout text-fg-muted">{errorText(query.error)}</p>
         <Button variant="ghost" className="h-10 px-4 text-sm" onClick={() => void query.refetch()}>
           再试一次
         </Button>
@@ -177,7 +175,7 @@ export function LeaderboardSheet({ open, onClose, initialGame }: LeaderboardShee
       title="排行榜"
       footer={
         data ? (
-          <div className="space-y-1 text-center text-xs text-fg-muted">
+          <div className="num space-y-1 text-center text-caption text-fg-muted">
             <p>
               {data.total > 0 ? `共 ${data.total} 人上榜` : '还没有人上榜'}
               {data.me ? ` · 我第 ${data.me.rank} 名` : ` · 我${periodWord(game) === '今日' ? '今天' : '本周'}还没上榜`}
@@ -194,8 +192,8 @@ export function LeaderboardSheet({ open, onClose, initialGame }: LeaderboardShee
         ) : undefined
       }
     >
-      <div className="space-y-3">
-        <div className="grid grid-cols-5 gap-1" role="tablist" aria-label="选择游戏">
+      <div className="space-y-4">
+        <div className="-mx-1 grid grid-cols-5 border-b border-hairline" role="tablist" aria-label="选择游戏">
           {BOARD_GAME_IDS.map((id) => {
             const active = id === game;
             return (
@@ -206,49 +204,45 @@ export function LeaderboardSheet({ open, onClose, initialGame }: LeaderboardShee
                 aria-selected={active}
                 aria-label={GAME_DEFS[id].title}
                 onClick={() => setPicked(id)}
-                className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs ${active ? 'font-semibold' : 'text-fg-muted'}`}
+                className={`relative flex flex-col items-center gap-1 pb-2.5 pt-1 text-label transition-colors ${
+                  active ? 'text-fg' : 'font-medium text-fg-muted hover:text-fg'
+                }`}
               >
+                <GameIcon game={id} size={22} />
+                <span>{SHORT_TITLE[id]}</span>
                 {active && (
-                  <motion.span layoutId="leaderboard-game-pill" className="absolute inset-0 rounded-2xl bg-accent/20" transition={spring.snappy} />
+                  <motion.span
+                    layoutId="leaderboard-game-tab"
+                    transition={spring.snappy}
+                    className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-fg"
+                  />
                 )}
-                <span className="relative text-lg leading-none" aria-hidden="true">
-                  {GAME_DEFS[id].emoji}
-                </span>
-                <span className="relative">{SHORT_TITLE[id]}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-end justify-between gap-2">
+        <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="truncate text-base font-bold">
+            <h3 className="truncate text-headline">
               {GAME_DEFS[game].title} · {periodWord(game)}榜
             </h3>
-            <p className="truncate text-xs text-fg-muted">
+            <p className="num line-clamp-2 text-caption text-fg-muted">
               {periodText(data?.period ?? period)} · {GAME_RULES[game]}
             </p>
           </div>
           {canScope && (
-            <div className="glass-thin grid shrink-0 grid-cols-2 rounded-full p-1 text-xs" role="radiogroup" aria-label="范围">
-              {(
-                [
-                  { id: 'school', label: '全校' },
-                  { id: 'campus', label: campusName ?? '本校区' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={effectiveScope === item.id}
-                  onClick={() => setScope(item.id)}
-                  className={`rounded-full px-2.5 py-1 ${effectiveScope === item.id ? 'bg-accent/25 font-semibold' : 'text-fg-muted'}`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              items={[
+                { id: 'school', label: '全校' },
+                { id: 'campus', label: campusName ?? '本校区' },
+              ]}
+              value={effectiveScope}
+              onChange={setScope}
+              layoutId="leaderboard-scope"
+              label="范围"
+              className="shrink-0"
+            />
           )}
         </div>
 

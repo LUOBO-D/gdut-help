@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { ErrorBoundary, PageErrorFallback } from '../components/ErrorBoundary';
 import { SideNav } from '../components/SideNav';
@@ -10,6 +10,23 @@ import { isNative } from '../lib/platform';
 import { useExams, useTimetable, useTodos, useWeather } from '../lib/queries';
 import { useAppShortcuts } from '../lib/use-shortcuts';
 import { buildWidgetSnapshot, syncNativeWidget, useWidgetPrefs } from '../lib/widget-bridge';
+import { skyInput } from '../three/sky-input';
+import { navDirection, navPan } from './nav';
+
+/** 新页面进场：顺着切换方向滑进来（只动新页面，旧页面立刻卸载，不会两页玻璃叠着动） */
+const PAGE_ENTER = { duration: 0.3, ease: [0.2, 0.8, 0.2, 1] } as const;
+
+/** 路由变化时：算出这次切换的方向，并把天空转到对应的朝向 */
+function usePageMotion(pathname: string): -1 | 0 | 1 {
+  const [move, setMove] = useState<{ path: string; direction: -1 | 0 | 1 }>({ path: pathname, direction: 0 });
+  if (move.path !== pathname) setMove({ path: pathname, direction: navDirection(move.path, pathname) });
+  useEffect(() => {
+    const pan = navPan(pathname);
+    skyInput.pan = pan;
+    document.documentElement.style.setProperty('--sky-pan', pan.toFixed(3));
+  }, [pathname]);
+  return move.path === pathname ? move.direction : navDirection(move.path, pathname);
+}
 
 function useWidgetSync() {
   const status = useAuth((s) => s.status);
@@ -94,12 +111,14 @@ function useWidgetSync() {
  *
  * 性能说明：原先使用 AnimatePresence mode="popLayout" 同时叠加两整页带 backdrop-filter 的玻璃卡片位移，
  * 在安卓 WebView（Skia 合成器）上会触发全屏重复模糊重绘导致严重掉帧。
- * 现改为单页轻量淡入（110ms 纯 opacity，零双页重叠模糊）+ 空闲预加载其余主 Tab 分包，切换稳住 60fps。
+ * 现在只让新页面进场（旧页面立刻卸载，零双页重叠模糊），每页也只有一张磨砂内容页；
+ * 新页面顺着切换方向轻滑 18px 进来，天空同时转向（three/Rig.tsx、.sky-pan-layer）。
  */
 export function AppShell() {
   useAppShortcuts();
   useWidgetSync();
   const { pathname } = useLocation();
+  const direction = usePageMotion(pathname);
 
   // 安卓端前台轻量心跳保活：已连接广工统一认证时每 15 分钟保活，避免教务会话闲置掉线
   useEffect(() => initGdutSessionKeepAlive(), []);
@@ -135,9 +154,9 @@ export function AppShell() {
         <div className="relative mx-auto max-w-5xl overflow-x-clip px-4 pb-32 pt-[max(env(safe-area-inset-top),16px)] xl:px-8 xl:pb-12 xl:pt-8">
           <motion.main
             key={pathname}
-            initial={{ opacity: 0.01 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.11, ease: 'easeOut' }}
+            initial={{ opacity: 0.01, x: direction * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={PAGE_ENTER}
           >
             <ErrorBoundary key={pathname} fallback={<PageErrorFallback />}>
               <Outlet />

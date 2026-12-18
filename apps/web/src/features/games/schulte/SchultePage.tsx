@@ -2,12 +2,21 @@ import { parseDate, today } from '@gduthelp/shared';
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '../../../components/Button';
-import { GlassCard } from '../../../components/GlassCard';
 import { CheckIcon, CopyIcon } from '../../../components/icons';
-import { PageHeader } from '../../../components/PageHeader';
 import { toast } from '../../../lib/toast-store';
 import { spring } from '../../../motion/presets';
-import { GameHeaderActions, RankResult } from '../GameChrome';
+import {
+  BoardOverlay,
+  GameNote,
+  GamePageHeader,
+  GameStage,
+  OverlayPill,
+  RankResult,
+  RESULT_BTN,
+  RoundResult,
+  Stat,
+  StatRow,
+} from '../GameChrome';
 import { dailyStreak, formatDuration, selectDailyRecord, useGameRecords } from '../records';
 import { startPlaySession, useRoundSubmit, type PlaySession, type SubmitState } from '../session';
 import { createSchulteLayout, SCHULTE_CELLS, SCHULTE_PENALTY_MS, SCHULTE_SIZE, schulteTotalMs } from '@gduthelp/shared/games';
@@ -51,7 +60,7 @@ function useTicker(active: boolean, intervalMs: number): number {
 function ElapsedTime({ startedAt, endedAt, penaltyMs }: { startedAt: number | null; endedAt: number | null; penaltyMs: number }) {
   const now = useTicker(startedAt !== null && endedAt === null, 100);
   const elapsed = startedAt === null ? 0 : Math.max(0, (endedAt ?? now) - startedAt);
-  return <span className="font-num font-bold tabular-nums">{formatDuration(elapsed + penaltyMs)}</span>;
+  return <span className="num">{formatDuration(elapsed + penaltyMs)}</span>;
 }
 
 /** 晒今天的最好成绩；上了榜就带上全校名次 */
@@ -103,10 +112,8 @@ function Cell({ idx, value, done, shake, disabled, onTap }: CellProps) {
       transition={spring.bouncy}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      className={`relative grid aspect-square select-none place-items-center rounded-xl font-num text-[26px] font-bold leading-none touch-manipulation transition-[opacity,background-color] duration-150 ${
-        done
-          ? 'surface-subtle text-fg-muted opacity-45'
-          : 'surface-subtle surface-subtle-hover text-fg shadow-[inset_0_1px_0_var(--glass-highlight)]'
+      className={`num relative grid aspect-square select-none place-items-center rounded-xl text-[26px] font-semibold leading-none touch-manipulation transition-[opacity,background-color] duration-150 ${
+        done ? 'bg-fg/[0.03] text-fg-subtle' : 'bg-[var(--seg-active)] text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)] hover:bg-fg/[0.1]'
       }`}
     >
       {value}
@@ -115,7 +122,7 @@ function Cell({ idx, value, done, shake, disabled, onTap }: CellProps) {
           initial={{ scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={spring.bouncy}
-          className="absolute right-1 top-1 text-accent"
+          className="absolute right-1 top-1 text-fg-muted"
           aria-hidden="true"
         >
           <CheckIcon size={14} />
@@ -279,37 +286,28 @@ export function SchultePage() {
 
   return (
     <>
-      <PageHeader
-        title="舒尔特方格"
-        subtitle={`${month}月${day}日 · 1→25 按顺序点 · 比今日最快`}
-        action={<GameHeaderActions game="schulte" />}
-      />
+      <GamePageHeader game="schulte" title="舒尔特方格" subtitle={`${month}月${day}日 · 1→25 按顺序点 · 比今日最快`} />
 
-      <div className="mx-auto w-full max-w-[420px] space-y-3">
-        <div className="flex items-center gap-2 text-sm">
-          <div className="glass-thin flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2" title="下一个">
-            <span className="text-xs text-fg-muted">下一个</span>
-            <span className="font-num min-w-[2ch] text-center text-lg font-bold leading-none tabular-nums text-accent">
-              {next > SCHULTE_CELLS ? '✓' : next}
-            </span>
-          </div>
-          <div className="glass-thin flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl px-3 py-2" title="用时（含罚时）">
-            <span aria-hidden="true">⏱</span>
-            <ElapsedTime startedAt={startedAt} endedAt={endedAt} penaltyMs={mistakes * SCHULTE_PENALTY_MS} />
-            {record?.bestMs != null && (
-              <span className="ml-auto truncate text-xs text-fg-muted">最快 {formatDuration(record.bestMs)}</span>
-            )}
-          </div>
-          <div
-            className={`glass-thin flex shrink-0 items-center gap-1 rounded-2xl px-3 py-2 ${mistakes > 0 ? 'text-danger' : ''}`}
-            title="点错次数"
-          >
-            <span aria-hidden="true">✗</span>
-            <span className="font-num font-bold tabular-nums">{mistakes}</span>
-          </div>
-        </div>
-
-        <GlassCard variant="thin" className="relative p-2">
+      <GameStage
+        stats={
+          <StatRow>
+            <Stat
+              label="下一个"
+              value={<span className={next > SCHULTE_CELLS ? '' : 'font-medium text-accent'}>{next > SCHULTE_CELLS ? '✓' : next}</span>}
+              className="w-14"
+            />
+            <Stat
+              label="用时"
+              value={<ElapsedTime startedAt={startedAt} endedAt={endedAt} penaltyMs={mistakes * SCHULTE_PENALTY_MS} />}
+              hint={record?.bestMs != null ? `今日最快 ${formatDuration(record.bestMs)}` : undefined}
+              className="flex-1"
+            />
+            <Stat label="点错" value={mistakes} tone={mistakes > 0 ? 'danger' : 'default'} className="text-right xl:text-left" />
+          </StatRow>
+        }
+        aside={phase !== 'done' && <GameNote>{roundNote ?? '每局换一个排列 · 点错罚时 1 秒 · 取今天最快一局'}</GameNote>}
+      >
+        <div className="relative rounded-2xl bg-group p-2">
           <div
             className="grid gap-2"
             style={{ gridTemplateColumns: `repeat(${SCHULTE_SIZE}, minmax(0, 1fr))` }}
@@ -328,71 +326,70 @@ export function SchultePage() {
                   onTap={onTap}
                 />
               ) : (
-                <div key={idx} className="surface-subtle aspect-square rounded-xl" aria-hidden="true" />
+                <div key={idx} className="aspect-square rounded-xl bg-fg/[0.06]" aria-hidden="true" />
               ),
             )}
           </div>
 
           {phase === 'ready' && (
-            <div className="absolute inset-0 grid place-items-center">
+            <BoardOverlay>
               <Button className="h-12 px-8 text-base" onClick={start}>
                 开始
               </Button>
-            </div>
+            </BoardOverlay>
           )}
 
           {phase === 'countdown' && (
-            <div className="absolute inset-0 grid place-items-center" aria-live="assertive">
-              {count === 0 ? (
-                <span className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">连接排行榜…</span>
-              ) : (
-                <AnimatePresence mode="popLayout">
-                  <motion.span
-                    key={count}
-                    initial={{ scale: 1.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.5, opacity: 0 }}
-                    transition={spring.bouncy}
-                    className="font-num text-7xl font-bold text-accent"
-                  >
-                    {count}
-                  </motion.span>
-                </AnimatePresence>
-              )}
-            </div>
+            <BoardOverlay>
+              <div aria-live="assertive">
+                {count === 0 ? (
+                  <OverlayPill>连接排行榜…</OverlayPill>
+                ) : (
+                  <AnimatePresence mode="popLayout">
+                    <motion.span
+                      key={count}
+                      initial={{ scale: 1.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.5, opacity: 0 }}
+                      transition={spring.bouncy}
+                      className="num block text-[96px] font-[250] leading-none tracking-[-0.05em] text-fg"
+                    >
+                      {count}
+                    </motion.span>
+                  </AnimatePresence>
+                )}
+              </div>
+            </BoardOverlay>
           )}
-        </GlassCard>
+        </div>
 
         {phase === 'done' && result && (
-          <GlassCard className="space-y-3 p-4 text-center">
-            <h2 className="text-lg font-bold">
-              完成！用时 <span className="font-num">{formatDuration(result.totalMs)}</span>
-              {result.newBest && (
-                <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">今日最快</span>
-              )}
-            </h2>
-            <p className="text-xs text-fg-muted">
-              {mistakes === 0 ? '零失误' : `点错 ${mistakes} 次 · 罚时 ${mistakes} 秒`}
-              {record?.bestMs != null ? ` · 今日最快 ${formatDuration(record.bestMs)}` : ''}
-              {streak > 0 ? ` · 连续 ${streak} 天` : ''}
-            </p>
-            <RankResult game={GAME_ID} state={submitState} onRetry={retry} />
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="ghost" className="h-11 gap-1.5 text-sm" onClick={() => void share()}>
-                <CopyIcon size={16} />
-                晒成绩
-              </Button>
-              <Button className="h-11 text-sm" onClick={restart}>
-                再来一局
-              </Button>
-            </div>
-          </GlassCard>
+          <RoundResult
+            title="完成 · 用时"
+            value={formatDuration(result.totalMs)}
+            badge={result.newBest ? '今日最快' : undefined}
+            meta={
+              <>
+                {mistakes === 0 ? '零失误' : `点错 ${mistakes} 次 · 罚时 ${mistakes} 秒`}
+                {record?.bestMs != null ? ` · 今日最快 ${formatDuration(record.bestMs)}` : ''}
+                {streak > 0 ? ` · 连续 ${streak} 天` : ''}
+              </>
+            }
+            rank={<RankResult game={GAME_ID} state={submitState} onRetry={retry} />}
+            actions={
+              <>
+                <Button variant="ghost" className={`${RESULT_BTN} gap-1.5`} onClick={() => void share()}>
+                  <CopyIcon size={16} />
+                  晒成绩
+                </Button>
+                <Button className={RESULT_BTN} onClick={restart}>
+                  再来一局
+                </Button>
+              </>
+            }
+          />
         )}
-
-        {phase !== 'done' && (
-          <p className="text-center text-xs text-fg-muted">{roundNote ?? '每局换一个排列 · 点错罚时 1 秒 · 取今天最快一局'}</p>
-        )}
-      </div>
+      </GameStage>
     </>
   );
 }

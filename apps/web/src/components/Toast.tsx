@@ -22,11 +22,11 @@ export function ToastViewport() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={spring.snappy}
-            className="glass-thick pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-full! px-4 py-2.5 text-sm font-medium text-fg shadow-xl"
+            className="dock-surface pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-full px-4 py-2.5 text-callout font-medium text-fg"
           >
             <span
               className={`size-2 shrink-0 rounded-full ${
-                current.tone === 'error' ? 'bg-danger' : 'bg-accent'
+                current.tone === 'error' ? 'bg-danger' : 'bg-emerald-500'
               }`}
               aria-hidden="true"
             />

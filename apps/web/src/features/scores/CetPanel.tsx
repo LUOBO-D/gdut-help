@@ -12,14 +12,16 @@ import {
   type CetScoreTier,
 } from '@gduthelp/shared';
 import { motion } from 'motion/react';
+import type { KeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
+import { ROW_LIST, Section } from '../../components/ContentSheet';
 import { CopyIcon, ExternalLinkIcon, PlusIcon } from '../../components/icons';
 import { CardSkeleton } from '../../components/Skeleton';
 import { openOfficialWebPage } from '../../lib/jw';
 import { isNative } from '../../lib/platform';
 import { toast } from '../../lib/toast-store';
-import { pressable, stagger } from '../../motion/presets';
+import { stagger } from '../../motion/presets';
+import { COL_LEFT, COL_RIGHT, Dot, HERO_NUM, Meter, Notice, TextAction, TWO_COL } from './score-ui';
 
 interface CetPanelProps {
   records: CetRecord[];
@@ -31,17 +33,10 @@ interface CetPanelProps {
   onEdit: (record: CetRecord) => void;
 }
 
-function tierBadgeClass(tier: CetScoreTier): string {
-  switch (tier) {
-    case 'high':
-      return 'bg-emerald-500/16 text-emerald-600 dark:text-emerald-300';
-    case 'good':
-      return 'bg-sky-500/16 text-sky-600 dark:text-sky-300';
-    case 'pass':
-      return 'bg-accent/15 text-accent';
-    case 'fail':
-      return 'bg-danger/15 text-danger';
-  }
+function tierDot(tier: CetScoreTier): 'ok' | 'ink' | 'bad' {
+  if (tier === 'fail') return 'bad';
+  if (tier === 'high') return 'ok';
+  return 'ink';
 }
 
 function maskTicketNo(no: string): string {
@@ -50,10 +45,10 @@ function maskTicketNo(no: string): string {
 }
 
 /**
- * 四六级（CET-4 / CET-6）查分直达与历次成绩存档面板（位于「学业 → 成绩 → 四六级」）：
- * - 双栏紧凑总览 CET-4 / CET-6 最高分与 425 过线状态；
- * - 一键直达中国教育考试网官方查分与报名入口，安卓端同时支持教务等级考试同步；
- * - 支持粘贴查分文本秒填 + 听力/阅读/写作翻译三分项可视化。
+ * 四六级（位于「学业 → 成绩 → 四六级」）：
+ * - CET-4 / CET-6 最高分与 425 过线状态；
+ * - 直达中国教育考试网查分和报名，安卓端可从教务同步等级考试；
+ * - 粘贴查分文本即可存档，听力 / 阅读 / 写作翻译三项分开看。
  */
 export function CetPanel({
   records,
@@ -88,194 +83,179 @@ export function CetPanel({
   }
 
   return (
-    <motion.div variants={stagger.container} initial="hidden" animate="show" className="space-y-3.5">
-      {/* 1. 极简双栏四六级概览 + 官方查分直达 */}
-      <GlassCard variants={stagger.item} className="space-y-4 p-4 sm:p-5">
-        <div className="grid grid-cols-2 gap-2.5">
-          <SummaryTile
-            label="CET-4 四级"
-            record={summary.bestCet4}
-            passed={summary.cet4Passed}
-          />
-          <SummaryTile
-            label="CET-6 六级"
-            record={summary.bestCet6}
-            passed={summary.cet6Passed}
-          />
-        </div>
+    <motion.div variants={stagger.container} initial="hidden" animate="show" className={TWO_COL}>
+      {/* 四级 / 六级概览 + 官方查分 */}
+      <motion.div variants={stagger.item} className={`${COL_LEFT} xl:sticky xl:top-6`}>
+        <Section title="四六级" meta="425 分过线">
+          <div className="mt-1 grid grid-cols-2 divide-x divide-hairline">
+            <BestScore label="CET-4 四级" record={summary.bestCet4} passed={summary.cet4Passed} />
+            <BestScore label="CET-6 六级" record={summary.bestCet6} passed={summary.cet6Passed} className="pl-5" />
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button className="h-9 flex-1 gap-1.5 text-xs" onClick={() => void openLink(CET_OFFICIAL_LINKS.scoreQuery)}>
-            <ExternalLinkIcon size={14} />
-            中国教育考试网查分
-          </Button>
-          <Button variant="ghost" className="h-9 gap-1 px-3 text-xs" onClick={onAdd}>
-            <PlusIcon size={14} />
-            记录 / 粘贴
-          </Button>
-          {isNative && (
-            <Button variant="ghost" className="h-9 px-3 text-xs" loading={syncing} onClick={onSyncJw}>
-              教务同步
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <Button className="h-11 flex-1 gap-1.5 px-4 text-callout" onClick={() => void openLink(CET_OFFICIAL_LINKS.scoreQuery)}>
+              <ExternalLinkIcon size={16} />
+              中国教育考试网查分
             </Button>
+            <Button variant="ghost" className="h-11 gap-1 px-4 text-callout" onClick={onAdd}>
+              <PlusIcon size={16} />
+              记录 / 粘贴
+            </Button>
+            {isNative && (
+              <Button variant="ghost" className="h-11 px-4 text-callout" loading={syncing} onClick={onSyncJw}>
+                教务同步
+              </Button>
+            )}
+          </div>
+
+          {syncHint && (
+            <div className="mt-3">
+              <Notice>{syncHint}</Notice>
+            </div>
           )}
-        </div>
 
-        {syncHint && (
-          <p className="rounded-2xl bg-amber-400/16 px-3 py-2 text-xs leading-relaxed text-fg/90">{syncHint}</p>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-current/10 pt-2.5 text-[11px] text-fg-muted">
-          <span>满 425 分即过线 · 查完分可一键粘贴存档</span>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void openLink(CET_OFFICIAL_LINKS.register)}
-              className="font-medium text-accent hover:underline"
-            >
-              报名 / 准考证
-            </button>
-            <span className="opacity-40">·</span>
-            <button
-              type="button"
-              onClick={() => void openLink(CET_OFFICIAL_LINKS.chsiQuery)}
-              className="font-medium text-accent hover:underline"
-            >
-              学信网查分
-            </button>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-hairline pt-3">
+            <span className="text-caption text-fg-subtle">查完分可粘贴整段存档</span>
+            <div className="flex items-center gap-4">
+              <TextAction onClick={() => void openLink(CET_OFFICIAL_LINKS.register)}>报名 / 准考证</TextAction>
+              <TextAction onClick={() => void openLink(CET_OFFICIAL_LINKS.chsiQuery)}>学信网查分</TextAction>
+            </div>
           </div>
-        </div>
-      </GlassCard>
+        </Section>
+      </motion.div>
 
-      {/* 2. 历次成绩单 */}
-      {records.length > 0 ? (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1 text-xs text-fg-muted">
-            <span className="font-medium">已存档成绩（{records.length}）</span>
-            <span>点击卡片可修改</span>
-          </div>
-          {records.map((rec) => {
-            const tier = cetScoreTier(rec.totalScore);
-            const hasParts = rec.listening !== null || rec.reading !== null || rec.writing !== null;
-            return (
-              <motion.div key={rec.id} variants={stagger.item} {...pressable}>
-                <GlassCard interactive onClick={() => onEdit(rec)} className="space-y-3 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-full bg-accent/15 px-2 py-0.5 font-num text-[11px] font-bold text-accent">
-                          {CET_SHORT_LABELS[rec.level]}
-                        </span>
-                        <span className="text-sm font-semibold">{rec.examSession}</span>
-                        {rec.oralGrade && (
-                          <span className="surface-subtle rounded-full px-2 py-0.5 text-[11px] text-fg-muted">
-                            口语 {rec.oralGrade}
-                          </span>
+      <motion.div variants={stagger.item} className={COL_RIGHT}>
+        {/* 历次成绩 */}
+        <Section title="已存档成绩" meta={records.length || null} action={records.length ? <span className="text-caption text-fg-subtle">点一条可修改</span> : undefined}>
+          {records.length === 0 ? (
+            <p className="py-1 text-callout text-fg-muted">
+              在中国教育考试网查到成绩后，复制整段文字，点「记录 / 粘贴」自动识别听力、阅读、写作分项并存档。
+            </p>
+          ) : (
+            <ul className={ROW_LIST}>
+              {records.map((rec) => {
+                const tier = cetScoreTier(rec.totalScore);
+                const hasParts = rec.listening !== null || rec.reading !== null || rec.writing !== null;
+                const open = () => onEdit(rec);
+                const onKey = (e: KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    open();
+                  }
+                };
+                return (
+                  <li
+                    key={rec.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`修改 ${CET_SHORT_LABELS[rec.level]} ${rec.examSession} ${rec.totalScore} 分`}
+                    onClick={open}
+                    onKeyDown={onKey}
+                    className="-mx-2 cursor-pointer rounded-xl px-2 py-3 transition-colors active:bg-group"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="num text-label text-fg-muted">{CET_SHORT_LABELS[rec.level]}</span>
+                          <span className="text-body">{rec.examSession}</span>
+                          {rec.oralGrade && <span className="text-caption text-fg-muted">口语 {rec.oralGrade}</span>}
+                        </p>
+                        {rec.ticketNo && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void copyTicket(rec.ticketNo!);
+                            }}
+                            className="mt-0.5 inline-flex items-center gap-1 text-caption text-fg-muted transition-colors hover:text-fg"
+                            aria-label="复制准考证号"
+                          >
+                            <span className="num">准考证 {maskTicketNo(rec.ticketNo)}</span>
+                            <CopyIcon size={12} />
+                          </button>
                         )}
                       </div>
-                      {rec.ticketNo && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void copyTicket(rec.ticketNo!);
-                          }}
-                          className="mt-1 inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-accent"
-                        >
-                          <span className="font-num tabular-nums">准考证 {maskTicketNo(rec.ticketNo)}</span>
-                          <CopyIcon size={11} />
-                        </button>
-                      )}
+
+                      <div className="shrink-0 text-right">
+                        <p className={`num text-title font-semibold ${tier === 'fail' ? 'text-danger' : ''}`}>{rec.totalScore}</p>
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-caption text-fg-muted">
+                          <Dot tone={tierDot(tier)} />
+                          {CET_TIER_LABELS[tier]}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      <p className="font-num text-2xl font-bold leading-none tabular-nums">{rec.totalScore}</p>
-                      <span
-                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${tierBadgeClass(tier)}`}
-                      >
-                        {CET_TIER_LABELS[tier]}
-                      </span>
-                    </div>
-                  </div>
+                    {hasParts && (
+                      <div className="mt-2.5 grid grid-cols-3 gap-4">
+                        <SubScore label="听力" value={rec.listening} max={CET_MAX_LISTENING} />
+                        <SubScore label="阅读" value={rec.reading} max={CET_MAX_READING} />
+                        <SubScore label="写作翻译" value={rec.writing} max={CET_MAX_WRITING} />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
 
-                  {hasParts && (
-                    <div className="grid grid-cols-3 gap-2 border-t border-current/8 pt-2.5">
-                      <SubScoreBar label="听力" value={rec.listening} max={CET_MAX_LISTENING} />
-                      <SubScoreBar label="阅读" value={rec.reading} max={CET_MAX_READING} />
-                      <SubScoreBar label="写作翻译" value={rec.writing} max={CET_MAX_WRITING} />
-                    </div>
-                  )}
-                </GlassCard>
-              </motion.div>
-            );
-          })}
-        </div>
-      ) : (
-        <GlassCard variant="thin" className="p-4 text-center text-xs leading-relaxed text-fg-muted">
-          点击上方「中国教育考试网查分」查到成绩后，复制整段文本点「记录 / 粘贴」即可自动识别听力、阅读、写作分项并永久存档。
-        </GlassCard>
-      )}
-
-      {/* 3. 全年考次紧凑时间参考 */}
-      <GlassCard variant="thin" className="divide-y divide-current/8 overflow-hidden p-0">
-        {CET_SCHEDULE_GUIDE.map((item) => (
-          <div key={item.term} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
-            <span className="font-medium">{item.term}</span>
-            <span className="text-fg-muted">
-              {item.register}报名 · {item.writtenExam}考 · {item.scoreRelease}查分
-            </span>
-          </div>
-        ))}
-      </GlassCard>
+        {/* 全年考次参考 */}
+        <Section title="一年两次" meta="报名 · 笔试 · 查分">
+          <ul className={ROW_LIST}>
+            {CET_SCHEDULE_GUIDE.map((item) => (
+              <li key={item.term} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5">
+                <span className="text-body">{item.term}</span>
+                <span className="num text-caption text-fg-muted">
+                  {item.register}报名 · {item.writtenExam}考 · {item.scoreRelease}查分
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </motion.div>
     </motion.div>
   );
 }
 
-function SummaryTile({
+function BestScore({
   label,
   record,
   passed,
+  className = '',
 }: {
   label: string;
   record: CetRecord | null;
   passed: boolean;
+  className?: string;
 }) {
   return (
-    <div className="surface-subtle rounded-2xl p-3.5">
-      <div className="flex items-center justify-between gap-1.5">
-        <span className="text-xs font-medium text-fg-muted">{label}</span>
+    <div className={`min-w-0 ${className}`}>
+      <p className="text-caption text-fg-muted">{label}</p>
+      <p className={`mt-1 ${HERO_NUM} ${record ? '' : 'text-fg-subtle'}`}>{record ? record.totalScore : '--'}</p>
+      <p className="mt-1.5 flex items-center gap-1.5 truncate text-caption">
         {record ? (
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-              passed ? 'bg-emerald-500/16 text-emerald-600 dark:text-emerald-300' : 'bg-danger/15 text-danger'
-            }`}
-          >
-            {passed ? '已过线' : '未过线'}
-          </span>
+          <>
+            <Dot tone={passed ? 'ok' : 'bad'} />
+            <span className={passed ? 'font-semibold' : 'font-semibold text-danger'}>{passed ? '已过线' : '未过线'}</span>
+            <span className="truncate text-fg-muted">{record.examSession}</span>
+          </>
         ) : (
-          <span className="text-[10px] text-fg-muted/70">待记录</span>
+          <span className="text-fg-subtle">还没记录 · 满分 710</span>
         )}
-      </div>
-      <div className="mt-1.5 flex items-baseline gap-1.5">
-        <span className="font-num text-2xl font-bold tracking-tight tabular-nums">
-          {record ? record.totalScore : '--'}
-        </span>
-        <span className="text-[11px] text-fg-muted">{record ? record.examSession : '/ 710'}</span>
-      </div>
+      </p>
     </div>
   );
 }
 
-function SubScoreBar({ label, value, max }: { label: string; value: number | null; max: number }) {
-  const pct = value !== null ? Math.min(100, Math.round((value / max) * 100)) : 0;
+function SubScore({ label, value, max }: { label: string; value: number | null; max: number }) {
+  const pct = value !== null ? Math.round((value / max) * 100) : 0;
   return (
     <div>
-      <div className="flex items-baseline justify-between text-[11px]">
+      <div className="flex items-baseline justify-between text-caption">
         <span className="text-fg-muted">{label}</span>
-        <span className="font-num font-semibold tabular-nums">{value ?? '--'}</span>
+        <span className="num font-medium">{value ?? '--'}</span>
       </div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-current/10">
-        <div className="h-full rounded-full bg-accent/80 transition-all" style={{ width: `${pct}%` }} />
-      </div>
+      <Meter value={pct} tone="muted" className="mt-1" />
     </div>
   );
 }

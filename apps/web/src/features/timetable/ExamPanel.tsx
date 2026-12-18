@@ -1,21 +1,22 @@
 import {
+  daysBetween,
   examCountdownText,
   examStatus,
   matchCampusBuilding,
   nextUpcomingExam,
   parseDate,
   sortExams,
+  today,
   type Exam,
 } from '@gduthelp/shared';
 import { motion } from 'motion/react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
-import { NavigationIcon, PinIcon } from '../../components/icons';
+import { ContentSheet, ROW_LIST, Section, SectionLink } from '../../components/ContentSheet';
+import { NavigationIcon } from '../../components/icons';
 import { CardSkeleton } from '../../components/Skeleton';
 import { isNative } from '../../lib/platform';
-import { pressable } from '../../motion/presets';
 import { WEEKDAY_LABEL } from './weekday';
 
 interface ExamPanelProps {
@@ -27,6 +28,10 @@ interface ExamPanelProps {
   onEdit: (exam: Exam) => void;
 }
 
+/**
+ * 考试分页：天空上是下一场考试的倒计时（细体大数字），内容页里是待考 / 已结束两组细线行。
+ * 自带一张 ContentSheet（学业页每个分页只有这一张）。
+ */
 export function ExamPanel({ exams, isLoading, now, onAdd, onImport, onEdit }: ExamPanelProps) {
   const navigate = useNavigate();
 
@@ -42,85 +47,138 @@ export function ExamPanel({ exams, isLoading, now, onAdd, onImport, onEdit }: Ex
   }, [exams, now]);
 
   if (isLoading && exams.length === 0) {
-    return <CardSkeleton rows={3} />;
+    return (
+      <ContentSheet>
+        <CardSkeleton rows={3} />
+      </ContentSheet>
+    );
   }
 
   if (exams.length === 0) {
     return (
-      <GlassCard className="p-6 text-center">
-        <p className="text-base font-semibold">还没有考试安排</p>
-        <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
-          支持从广工教务系统一键同步期末考试时间、考场和座位号，也可手动录入四六级、期中测验。
-          {isNative ? '导入后会自动排好考前一天与考前 1 小时提醒。' : ''}
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-          <Button className="h-10 px-4 text-sm" onClick={onImport}>
-            {isNative ? '从教务系统同步' : '导入考试安排'}
-          </Button>
-          <Button variant="ghost" className="h-10 px-4 text-sm" onClick={onAdd}>
-            手动添加考试
-          </Button>
+      <ContentSheet>
+        <div className="mx-auto max-w-md py-10 text-center">
+          <p className="text-headline">还没有考试安排</p>
+          <p className="mt-1.5 text-callout text-fg-muted">
+            可以从广工教务系统一键同步期末考试的时间、考场和座位号，也可以手动录入四六级、期中测验。
+            {isNative ? '导入后会自动排好考前一天与考前 1 小时提醒。' : ''}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <Button className="h-11 px-5 text-callout" onClick={onImport}>
+              {isNative ? '从教务系统同步' : '导入考试安排'}
+            </Button>
+            <Button variant="ghost" className="h-11 px-5 text-callout" onClick={onAdd}>
+              手动添加考试
+            </Button>
+          </div>
         </div>
-      </GlassCard>
+      </ContentSheet>
     );
   }
 
+  const goMap = (loc: string) => void navigate(`/map?q=${encodeURIComponent(loc)}`);
+
   return (
-    <div className="space-y-4">
-      {/* 顶部概览条 */}
-      <GlassCard className="p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-fg-muted">
-              待考 {activeExams.length} 场 · 已结束 {finishedExams.length} 场
-            </p>
-            <p className="mt-1 truncate text-base font-semibold">
-              {nextExam
-                ? `下一场：${nextExam.courseName}（${examCountdownText(nextExam, now)}）`
-                : '本学期已记录的考试都考完啦 🎉'}
-            </p>
-          </div>
-          <Button variant="ghost" className="h-9 shrink-0 px-3 text-xs" onClick={onImport}>
-            {isNative ? '教务同步' : '导入'}
-          </Button>
+    <div className="xl:grid xl:grid-cols-12 xl:items-start xl:gap-10">
+      <ExamHero
+        next={nextExam}
+        now={now}
+        activeCount={activeExams.length}
+        finishedCount={finishedExams.length}
+        onOpen={onEdit}
+      />
+      <ContentSheet className="xl:col-span-7">
+        <div className="space-y-7">
+          {activeExams.length > 0 && (
+            <Section
+              title="待考"
+              meta={activeExams.length}
+              action={<SectionLink onClick={onImport}>{isNative ? '教务同步' : '导入'}</SectionLink>}
+            >
+              <ul className={ROW_LIST}>
+                {activeExams.map((exam) => (
+                  <ExamRow key={exam.id} exam={exam} now={now} onEdit={() => onEdit(exam)} onNavigate={goMap} />
+                ))}
+              </ul>
+            </Section>
+          )}
+          {finishedExams.length > 0 && (
+            <Section title="已结束" meta={finishedExams.length}>
+              <ul className={ROW_LIST}>
+                {finishedExams.map((exam) => (
+                  <ExamRow key={exam.id} exam={exam} now={now} onEdit={() => onEdit(exam)} onNavigate={goMap} />
+                ))}
+              </ul>
+            </Section>
+          )}
         </div>
-      </GlassCard>
-
-      {/* 待考 / 进行中 */}
-      {activeExams.length > 0 && (
-        <div className="space-y-2.5">
-          {activeExams.map((exam) => (
-            <ExamCard
-              key={exam.id}
-              exam={exam}
-              now={now}
-              onEdit={() => onEdit(exam)}
-              onNavigate={(loc) => navigate(`/map?q=${encodeURIComponent(loc)}`)}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* 已结束 */}
-      {finishedExams.length > 0 && (
-        <div className="space-y-2.5">
-          <p className="px-1 text-xs font-medium text-fg-muted">已结束（{finishedExams.length}）</p>
-          {finishedExams.map((exam) => (
-            <ExamCard
-              key={exam.id}
-              exam={exam}
-              now={now}
-              onEdit={() => onEdit(exam)}
-              onNavigate={(loc) => navigate(`/map?q=${encodeURIComponent(loc)}`)}
-            />
-          ))}
-        </div>
-      )}
+      </ContentSheet>
     </div>
   );
 }
 
-function ExamCard({
+/** 天空上的倒计时：「还剩 7 天」里的 7 是全页的主角 */
+function ExamHero({
+  next,
+  now,
+  activeCount,
+  finishedCount,
+  onOpen,
+}: {
+  next: Exam | null;
+  now: Date;
+  activeCount: number;
+  finishedCount: number;
+  onOpen: (exam: Exam) => void;
+}) {
+  const summary = (
+    <p className="mt-2 text-caption text-fg-muted">
+      待考 <span className="num">{activeCount}</span> 场 · 已结束 <span className="num">{finishedCount}</span> 场
+    </p>
+  );
+  if (!next) {
+    return (
+      <section className="mt-7 xl:col-span-5">
+        <p className="text-caption font-semibold text-fg-muted">考试</p>
+        <h2 className="mt-1.5 text-title">记录的考试都考完了</h2>
+        {summary}
+      </section>
+    );
+  }
+  const status = examStatus(next, now);
+  const days = daysBetween(today(now), next.examDate);
+  const big = status === 'upcoming' && days >= 2;
+  const parsed = parseDate(next.examDate);
+  return (
+    <section className="mt-7 xl:sticky xl:top-6 xl:col-span-5" aria-label="下一场考试">
+      <p className="flex items-center gap-2 text-caption font-semibold">
+        <span className={`size-2 rounded-full ${status === 'upcoming' ? 'bg-amber-500' : 'bg-accent'}`} aria-hidden />
+        下一场
+      </p>
+      <button type="button" onClick={() => onOpen(next)} className="mt-1 block max-w-full text-left">
+        <span className="line-clamp-2 text-[26px] font-bold leading-8 tracking-tight">{next.courseName}</span>
+      </button>
+      <div className="mt-2 flex items-end gap-5">
+        {big ? (
+          <p className="flex items-baseline gap-1.5">
+            <span className="text-callout text-fg-muted">还剩</span>
+            <span className="num text-[64px] font-[250] leading-[60px] tracking-[-0.05em]">{days}</span>
+            <span className="text-headline">天</span>
+          </p>
+        ) : (
+          <p className={`num text-title ${status === 'upcoming' ? '' : 'text-accent'}`}>{examCountdownText(next, now)}</p>
+        )}
+        <p className="num pb-1.5 text-callout text-fg-muted">
+          {parsed.month}月{parsed.day}日 周{WEEKDAY_LABEL[parsed.weekday - 1]} · {next.startTime}–{next.endTime}
+          {next.location ? <span className="block">{next.location}</span> : null}
+        </p>
+      </div>
+      {summary}
+    </section>
+  );
+}
+
+function ExamRow({
   exam,
   now,
   onEdit,
@@ -136,82 +194,67 @@ function ExamCard({
   const parsed = parseDate(exam.examDate);
   const weekdayLabel = WEEKDAY_LABEL[parsed.weekday - 1] ?? '';
   const canNavigate = Boolean(exam.location && matchCampusBuilding(exam.location));
-
-  const badgeClass =
-    status === 'ongoing'
-      ? 'bg-emerald-500 text-white'
-      : status === 'today'
-        ? 'bg-danger text-white'
-        : status === 'finished'
-          ? 'bg-current/10 text-fg-muted'
-          : 'bg-accent/15 text-accent';
+  const countdownClass =
+    status === 'ongoing' || status === 'today'
+      ? 'font-semibold text-accent'
+      : status === 'finished'
+        ? 'text-fg-subtle'
+        : 'font-medium text-fg';
 
   return (
-    <motion.div {...pressable}>
-      <GlassCard
-        interactive
+    <motion.li
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: 'easeOut' }}
+      className={`flex items-center gap-2 ${status === 'finished' ? 'opacity-60' : ''}`}
+    >
+      <button
+        type="button"
         onClick={onEdit}
-        className={`p-4 ${status === 'finished' ? 'opacity-60' : ''}`}
+        className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 text-left transition-opacity active:opacity-70"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="truncate text-[15px] font-semibold">{exam.courseName}</h3>
-              {exam.examType && (
-                <span className="rounded-full bg-current/8 px-2 py-0.5 text-[11px] text-fg-muted">
-                  {exam.examType}
-                </span>
-              )}
-              {exam.source === 'import' && (
-                <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
-                  教务同步
-                </span>
-              )}
-            </div>
-
-            <p className="mt-1.5 text-sm font-medium tabular-nums">
-              {parsed.month}月{parsed.day}日 周{weekdayLabel} · {exam.startTime}–{exam.endTime}
-            </p>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
-              {exam.location && (
-                <span className="inline-flex items-center gap-1">
-                  <PinIcon size={13} className="shrink-0" />
-                  <span>{exam.location}</span>
-                </span>
-              )}
-              {exam.seatNo && (
-                <span className="rounded-full bg-current/8 px-2 py-0.5 font-medium text-fg tabular-nums">
-                  座位 {exam.seatNo}
-                </span>
-              )}
-              {exam.campus && <span>{exam.campus}</span>}
-            </div>
-
-            {exam.note && <p className="mt-1.5 text-xs text-fg-muted">备注：{exam.note}</p>}
-          </div>
-
-          <div className="flex shrink-0 flex-col items-end gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}`}>
-              {countdown}
+        <span className="num w-11 shrink-0 self-start pt-0.5 text-center">
+          <span className="block text-[17px] font-semibold leading-[22px]">
+            {parsed.month}/{parsed.day}
+          </span>
+          <span className="block text-micro text-fg-subtle">周{weekdayLabel}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-3">
+            <span className="line-clamp-2 min-w-0 flex-1 text-[16px] font-semibold leading-[22px]">{exam.courseName}</span>
+            <span className={`num shrink-0 text-caption ${countdownClass}`}>{countdown}</span>
+          </span>
+          <span className="block text-caption text-fg-muted">
+            <span className="num">
+              {exam.startTime}–{exam.endTime}
             </span>
-
-            {canNavigate && status !== 'finished' && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigate(exam.location!);
-                }}
-                className="inline-flex items-center gap-1 rounded-full bg-accent/12 px-2.5 py-1 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
-              >
-                <NavigationIcon size={12} />
-                <span>去考场</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </GlassCard>
-    </motion.div>
+            {exam.location ? ` · ${exam.location}` : ''}
+            {exam.seatNo ? (
+              <span className="whitespace-nowrap">
+                {' · 座位 '}
+                <span className="num font-medium text-fg">{exam.seatNo}</span>
+              </span>
+            ) : null}
+          </span>
+          {(exam.examType || exam.campus || exam.source === 'import') && (
+            <span className="block text-caption text-fg-subtle">
+              {[exam.examType, exam.campus, exam.source === 'import' ? '教务同步' : null].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {exam.note && <span className="block text-caption text-fg-subtle">备注：{exam.note}</span>}
+        </span>
+      </button>
+      {canNavigate && status !== 'finished' && (
+        <button
+          type="button"
+          onClick={() => onNavigate(exam.location!)}
+          aria-label={`去考场 ${exam.location}`}
+          title="去考场"
+          className="grid size-9 shrink-0 place-items-center rounded-full text-fg-muted transition-colors hover:bg-group hover:text-fg"
+        >
+          <NavigationIcon size={16} />
+        </button>
+      )}
+    </motion.li>
   );
 }

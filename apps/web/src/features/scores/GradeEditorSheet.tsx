@@ -9,11 +9,12 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { InkChip } from './score-ui';
 
 export type GradeDraft = { grade?: CourseGrade; defaultSemesterCode?: string };
 
@@ -100,15 +101,17 @@ function GradeForm({ draft, onClose }: { draft: GradeDraft; onClose: () => void 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-2">
-      <div className="surface-subtle flex items-center justify-between rounded-2xl px-4 py-3 text-xs">
-        <div>
-          <p className="text-fg-muted">广工 5.0 制实时折算</p>
-          <p className="mt-0.5 font-medium text-fg">{previewSemester}</p>
+      <div className="flex items-end justify-between gap-3 border-b border-hairline pb-3">
+        <div className="min-w-0">
+          <p className="text-caption text-fg-muted">广工 5.0 制实时折算</p>
+          <p className="mt-0.5 truncate text-callout font-medium">{previewSemester}</p>
         </div>
-        <div className="text-right tabular-nums">
-          <p className="font-num text-xl font-bold text-accent">{preview ? preview.gradePoint.toFixed(1) : '--'}</p>
-          <p className="text-[11px] text-fg-muted">课程绩点</p>
-        </div>
+        <p className="shrink-0 text-right">
+          <span className="num block text-[40px] font-[250] leading-[44px] tracking-[-0.04em]">
+            {preview ? preview.gradePoint.toFixed(1) : '--'}
+          </span>
+          <span className="text-micro text-fg-muted">课程绩点</span>
+        </p>
       </div>
 
       <Field label="课程名称">
@@ -128,7 +131,7 @@ function GradeForm({ draft, onClose }: { draft: GradeDraft; onClose: () => void 
       <div className="grid grid-cols-2 gap-3">
         <Field label="成绩（百分制或五级制）">
           <input
-            className="field font-num"
+            className="field num"
             value={scoreText}
             maxLength={20}
             placeholder="如 88 或 优秀"
@@ -140,7 +143,7 @@ function GradeForm({ draft, onClose }: { draft: GradeDraft; onClose: () => void 
         </Field>
         <Field label="学分">
           <input
-            className="field font-num"
+            className="field num"
             type="number"
             inputMode="decimal"
             step="0.5"
@@ -155,7 +158,7 @@ function GradeForm({ draft, onClose }: { draft: GradeDraft; onClose: () => void 
       <div className="grid grid-cols-2 gap-3">
         <Field label="学期代码">
           <input
-            className="field font-num"
+            className="field num"
             value={semesterCode}
             placeholder="202501"
             onChange={(e) => setSemesterCode(e.target.value)}
@@ -174,14 +177,14 @@ function GradeForm({ draft, onClose }: { draft: GradeDraft; onClose: () => void 
       <Field label="课程性质">
         <div className="flex flex-wrap gap-1.5">
           {COURSE_TYPE_PRESETS.map((t) => (
-            <Chip key={t} active={courseType === t} onClick={() => setCourseType(t)} className="text-xs">
+            <InkChip key={t} active={courseType === t} onClick={() => setCourseType(t)}>
               {t}
-            </Chip>
+            </InkChip>
           ))}
         </div>
       </Field>
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-callout text-danger">{error}</p>}
 
       <div className="flex gap-2 pt-1">
         {existing && (

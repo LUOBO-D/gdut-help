@@ -5,13 +5,16 @@ import {
   type CreditBucketKey,
   type CreditPlan,
 } from '@gduthelp/shared';
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
+import { ROW_LIST, Section, SectionLink } from '../../components/ContentSheet';
 import { ChevronRightIcon } from '../../components/icons';
 import { CardSkeleton } from '../../components/Skeleton';
 import { isNative } from '../../lib/platform';
 import { formatRelativeSyncTime } from '../../lib/scores-sync';
+import { stagger } from '../../motion/presets';
+import { COL_LEFT, COL_RIGHT, Dot, HERO_NUM, Meter, TWO_COL } from './score-ui';
 
 interface CreditProgressPanelProps {
   grades: CourseGrade[];
@@ -25,9 +28,9 @@ interface CreditProgressPanelProps {
 }
 
 /**
- * 广工毕业学分进度查询面板：
- * - 自动按广工五大培养模块归类全部已修课程学分，展示总进度、分项缺口与未通过待重修课程；
- * - 支持按本专业培养方案自定义目标，以及安卓端尝试直连教务培养方案学分核验。
+ * 广工毕业学分进度：
+ * - 已修学分按五大培养模块归类，显示总进度、各模块缺口和待重修课程；
+ * - 目标可按本专业培养方案调整；安卓端可直连教务核对培养方案学分。
  */
 export function CreditProgressPanel({
   grades,
@@ -49,209 +52,194 @@ export function CreditProgressPanel({
   const summary = computeCreditProgress(grades, effectivePlan);
 
   return (
-    <div className="space-y-4">
-      {/* 毕业学分总进度卡 */}
-      <GlassCard className="space-y-4 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-xs font-medium text-fg-muted">本科毕业学分进度</p>
-              <span className="surface-subtle rounded-full px-2 py-0.5 text-[10px] font-medium text-fg-muted">
-                {effectivePlan.majorName ?? '默认工科参考'}
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="font-num text-3xl font-bold tracking-tight text-accent tabular-nums">
-                {summary.earnedTotal}
-              </span>
-              <span className="font-num text-sm text-fg-muted tabular-nums">
-                / {summary.targetTotal} 学分（{summary.percent}%）
-              </span>
-            </div>
-          </div>
-
-          <div className="text-right">
-            <p className="text-[11px] text-fg-muted">
-              {summary.remainingTotal > 0 ? '距毕业目标还差' : '总学分已达标'}
+    <motion.div variants={stagger.container} initial="hidden" animate="show" className={TWO_COL}>
+      <motion.div variants={stagger.item} className={`${COL_LEFT} xl:sticky xl:top-6`}>
+        {/* 毕业学分总进度 */}
+        <Section
+          title="毕业学分"
+          meta={effectivePlan.majorName ?? '默认工科参考'}
+          action={<SectionLink onClick={onEditPlan}>调目标</SectionLink>}
+        >
+          <div className="mt-1 flex items-end justify-between gap-4">
+            <p className="flex items-baseline gap-2">
+              <span className={HERO_NUM}>{summary.earnedTotal}</span>
+              <span className="num text-callout text-fg-muted">/ {summary.targetTotal} 学分</span>
             </p>
-            <p className="font-num text-lg font-bold tabular-nums">
-              {summary.remainingTotal > 0 ? `${summary.remainingTotal} 分` : '✓ 已修满'}
-            </p>
-          </div>
-        </div>
-
-        <div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-current/10">
-            <div
-              className="h-full rounded-full bg-accent transition-all duration-500"
-              style={{ width: `${summary.percent}%` }}
-            />
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
-            <span>
-              已通过 <strong className="font-num text-fg tabular-nums">{summary.passedCourseCount}</strong> 门课
-              {summary.failedCourses.length > 0 && (
+            <p className="pb-1 text-right text-caption text-fg-muted">
+              {summary.remainingTotal > 0 ? (
                 <>
-                  {' '}· 待重修/补考{' '}
-                  <strong className="font-num text-danger tabular-nums">
-                    {summary.failedCourses.length} 门（{summary.failedCredits} 分）
-                  </strong>
+                  还差 <span className="num text-headline text-fg">{summary.remainingTotal}</span>
                 </>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
+                  <Dot tone="ok" />
+                  已修满
+                </span>
+              )}
+            </p>
+          </div>
+
+          <Meter value={summary.percent} className="mt-4" label={`毕业学分进度 ${summary.percent}%`} />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption text-fg-muted">
+            <span>
+              <span className="num font-medium text-fg">{summary.percent}%</span> · 已通过{' '}
+              <span className="num">{summary.passedCourseCount}</span> 门
+              {summary.failedCourses.length > 0 && (
+                <span className="text-danger">
+                  {' '}
+                  · 待重修 <span className="num font-semibold">{summary.failedCourses.length}</span> 门
+                </span>
               )}
             </span>
-            <span>{formatRelativeSyncTime(effectivePlan.officialSyncedAt ?? syncedAt)}</span>
+            <span className="text-fg-subtle">{formatRelativeSyncTime(effectivePlan.officialSyncedAt ?? syncedAt)}</span>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          {isNative ? (
-            <Button className="h-9 px-3.5 text-xs" loading={syncing} onClick={onSync}>
-              查询教务最新学分
-            </Button>
-          ) : (
-            <Button className="h-9 px-3.5 text-xs" onClick={onImportGrades}>
-              导入教务成绩核算
-            </Button>
-          )}
-          <Button variant="ghost" className="h-9 px-3.5 text-xs" onClick={onEditPlan}>
-            按本专业调目标
-          </Button>
-        </div>
-      </GlassCard>
-
-      {/* 教务官方培养方案模块（安卓直连同步到时展示） */}
-      {summary.hasOfficialAudit && (
-        <GlassCard className="space-y-3 p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">教务培养方案官方学分审核</h3>
-            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-              教务直连数据
-            </span>
+          <div className="mt-5">
+            {isNative ? (
+              <Button className="h-11 px-5 text-callout" loading={syncing} onClick={onSync}>
+                查询教务最新学分
+              </Button>
+            ) : (
+              <Button className="h-11 px-5 text-callout" onClick={onImportGrades}>
+                导入教务成绩核算
+              </Button>
+            )}
           </div>
-          <div className="space-y-2.5">
-            {effectivePlan.officialModules.map((m) => {
-              const pct = m.required > 0 ? Math.min(100, Math.round((m.earned / m.required) * 100)) : 100;
+        </Section>
+
+        {/* 教务官方培养方案审核（安卓直连同步到时才有） */}
+        {summary.hasOfficialAudit && (
+          <Section title="教务培养方案审核" meta="教务直连">
+            <ul className={ROW_LIST}>
+              {effectivePlan.officialModules.map((m) => {
+                const pct = m.required > 0 ? Math.min(100, Math.round((m.earned / m.required) * 100)) : 100;
+                return (
+                  <li key={m.name} className="py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate text-body">{m.name}</span>
+                      <span className="num shrink-0 text-caption text-fg-muted">
+                        <span className="text-callout font-semibold text-fg">{m.earned}</span> / {m.required}
+                        {m.missing > 0 ? (
+                          <span className="ml-2 text-fg">缺 {m.missing}</span>
+                        ) : (
+                          <span className="ml-2 inline-flex items-center gap-1">
+                            <Dot tone="ok" />
+                            已满
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <Meter value={pct} className="mt-2" />
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+        )}
+      </motion.div>
+
+      <motion.div variants={stagger.item} className={COL_RIGHT}>
+        {/* 五大培养模块（点开看课程） */}
+        <Section title="各模块进度" meta="点开看已修课程">
+          <ul className={ROW_LIST}>
+            {summary.buckets.map((b) => {
+              const isOpen = expandedBucket === b.key;
+              const done = b.target > 0 && b.earned >= b.target;
               return (
-                <div key={m.name} className="surface-subtle rounded-2xl px-3.5 py-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">{m.name}</span>
-                    <span className="font-num tabular-nums">
-                      <strong>{m.earned}</strong> / {m.required} 分
-                      {m.missing > 0 ? (
-                        <span className="ml-1.5 text-amber-600 dark:text-amber-400">缺 {m.missing}</span>
+                <li key={b.key}>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedBucket(isOpen ? null : b.key)}
+                    aria-expanded={isOpen}
+                    className="w-full py-3 text-left"
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="truncate text-body">{b.label}</span>
+                        <span className="num shrink-0 text-caption text-fg-subtle">{b.courseCount} 门</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="num text-caption text-fg-muted">
+                          <span className="text-callout font-semibold text-fg">{b.earned}</span> / {b.target}
+                        </span>
+                        <ChevronRightIcon
+                          size={14}
+                          className={`text-fg-subtle transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                        />
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center gap-3">
+                      <Meter value={b.percent} className="flex-1" />
+                      <span className="num w-16 shrink-0 text-right text-caption text-fg-muted">
+                        {done ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Dot tone="ok" />
+                            已达标
+                          </span>
+                        ) : (
+                          `差 ${b.remaining}`
+                        )}
+                      </span>
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: 'easeOut' }}
+                      className="mb-3 rounded-2xl bg-group px-3.5 py-1"
+                    >
+                      {b.courses.length === 0 ? (
+                        <p className="py-2.5 text-caption text-fg-muted">这个模块还没有已通过的课程</p>
                       ) : (
-                        <span className="ml-1.5 text-emerald-600 dark:text-emerald-400">已满</span>
+                        <ul className={ROW_LIST}>
+                          {b.courses.map((c) => (
+                            <li key={c.id} className="flex items-center justify-between gap-3 py-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-callout">{c.courseName}</p>
+                                <p className="truncate text-caption text-fg-muted">
+                                  {c.semesterName}
+                                  {c.courseType ? ` · ${c.courseType}` : ''}
+                                </p>
+                              </div>
+                              <span className="num shrink-0 text-caption text-fg-muted">
+                                {c.credits} 分 · <span className="text-fg">{c.scoreText}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-current/10">
-                    <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
+                    </motion.div>
+                  )}
+                </li>
               );
             })}
-          </div>
-        </GlassCard>
-      )}
-
-      {/* 五大培养模块分项进度（点击可展开对应课程明细） */}
-      <GlassCard className="space-y-3 p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold">各课程模块修读进度</h3>
-          <span className="text-[11px] text-fg-muted">点击模块查看已修课程</span>
-        </div>
-
-        <div className="space-y-2.5">
-          {summary.buckets.map((b) => {
-            const isOpen = expandedBucket === b.key;
-            const done = b.target > 0 && b.earned >= b.target;
-            return (
-              <div key={b.key} className="surface-subtle overflow-hidden rounded-2xl">
-                <button
-                  type="button"
-                  onClick={() => setExpandedBucket(isOpen ? null : b.key)}
-                  className="w-full px-3.5 py-3 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-semibold">{b.label}</span>
-                      <span className="shrink-0 text-[11px] text-fg-muted">{b.courseCount} 门</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-num text-xs tabular-nums">
-                        <strong className={done ? 'text-emerald-600 dark:text-emerald-400' : 'text-fg'}>
-                          {b.earned}
-                        </strong>
-                        <span className="text-fg-muted"> / {b.target} 分</span>
-                      </span>
-                      <ChevronRightIcon
-                        size={14}
-                        className={`text-fg-muted transition-transform ${isOpen ? 'rotate-90' : ''}`}
-                      />
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-current/10">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${done ? 'bg-emerald-500' : 'bg-accent'}`}
-                        style={{ width: `${b.percent}%` }}
-                      />
-                    </div>
-                    <span className="w-16 shrink-0 text-right font-num text-[11px] text-fg-muted tabular-nums">
-                      {done ? '已达标' : `差 ${b.remaining} 分`}
-                    </span>
-                  </div>
-                </button>
-
-                {isOpen && (
-                  <div className="border-t border-current/8 px-3.5 py-2.5">
-                    {b.courses.length === 0 ? (
-                      <p className="py-1 text-xs text-fg-muted">暂无归入该模块的已通过课程成绩</p>
-                    ) : (
-                      <ul className="divide-y divide-current/6 text-xs">
-                        {b.courses.map((c) => (
-                          <li key={c.id} className="flex items-center justify-between gap-2 py-1.5">
-                            <div className="min-w-0">
-                              <p className="truncate font-medium">{c.courseName}</p>
-                              <p className="text-[11px] text-fg-muted">
-                                {c.semesterName}
-                                {c.courseType ? ` · ${c.courseType}` : ''}
-                              </p>
-                            </div>
-                            <span className="shrink-0 font-num text-fg-muted tabular-nums">
-                              {c.credits} 分 · {c.scoreText}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </GlassCard>
-
-      {/* 未通过 / 待补修提醒 */}
-      {summary.failedCourses.length > 0 && (
-        <GlassCard className="space-y-2.5 p-4 sm:p-5">
-          <h3 className="text-sm font-semibold text-danger">未通过 / 待补考重修（{summary.failedCredits} 学分）</h3>
-          <ul className="divide-y divide-current/8 text-xs">
-            {summary.failedCourses.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2 py-2">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{c.courseName}</p>
-                  <p className="text-[11px] text-fg-muted">{c.semesterName}</p>
-                </div>
-                <span className="shrink-0 font-num font-semibold text-danger tabular-nums">
-                  {c.credits} 分 · {c.scoreText}
-                </span>
-              </li>
-            ))}
           </ul>
-        </GlassCard>
-      )}
-    </div>
+        </Section>
+
+        {/* 未通过 / 待补考重修 */}
+        {summary.failedCourses.length > 0 && (
+          <Section
+            title={<span className="text-danger">未通过 · 待补考重修</span>}
+            meta={`${summary.failedCredits} 学分`}
+          >
+            <ul className={ROW_LIST}>
+              {summary.failedCourses.map((c) => (
+                <li key={c.id} className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 text-body">{c.courseName}</p>
+                    <p className="text-caption text-fg-muted">{c.semesterName}</p>
+                  </div>
+                  <span className="num shrink-0 text-caption text-fg-muted">
+                    {c.credits} 分 · <span className="text-headline font-semibold text-danger">{c.scoreText}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </motion.div>
+    </motion.div>
   );
 }

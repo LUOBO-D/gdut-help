@@ -11,6 +11,7 @@ import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { Notice } from './score-ui';
 
 export function GradeImportSheet({
   open,
@@ -62,13 +63,13 @@ function GradeImportForm({ existingGrades, onDone }: { existingGrades: CourseGra
 
   return (
     <div className="space-y-4 pb-2">
-      <p className="text-xs leading-relaxed text-fg-muted">
-        在电脑打开广工教务系统「课程成绩查询」页面，直接全选复制表格粘贴到下方，或粘贴{' '}
-        <code className="font-mono">xskccjxx!getDataList.action</code> 返回的 JSON（安卓 App 支持直连自动更新，无需手动粘贴）。
+      <p className="text-callout text-fg-muted">
+        在电脑上打开教务系统「课程成绩查询」，全选复制表格粘贴到下方；也可以粘贴{' '}
+        <code className="num text-caption text-fg">xskccjxx!getDataList.action</code> 返回的 JSON。安卓 App 可直连自动更新，不用粘贴。
       </p>
 
       <textarea
-        className="field min-h-32 resize-y py-3 font-mono text-xs"
+        className="field min-h-32 resize-y py-3 text-caption"
         placeholder="粘贴成绩表格（TSV / HTML）或教务 JSON…"
         value={text}
         onChange={(e) => {
@@ -77,31 +78,29 @@ function GradeImportForm({ existingGrades, onDone }: { existingGrades: CourseGra
         }}
       />
 
-      <label className="glass-thin inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium">
+      <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-group px-4 text-caption font-medium transition-colors hover:bg-[var(--group-bg-hover)] focus-within:ring-2 focus-within:ring-accent">
         <span>选择 JSON / 表格文件</span>
         <input type="file" accept=".json,.txt,.html,.tsv" className="sr-only" onChange={readFile} />
       </label>
 
       {parsed && (
-        <div className="space-y-2 text-xs">
+        <div className="space-y-2">
           {parsed.warnings.map((w) => (
-            <p key={w} className="rounded-xl bg-amber-400/18 p-2.5">
-              ⚠️ {w}
-            </p>
+            <Notice key={w}>{w}</Notice>
           ))}
           {diff && (
-            <div className="surface-subtle rounded-2xl p-3.5 text-fg-muted">
-              共解析 <strong className="font-num text-fg">{parsed.grades.length}</strong> 门课程：新增{' '}
-              <strong className="font-num text-accent">{diff.added.length}</strong> 门，更新{' '}
-              <strong className="font-num text-fg">{diff.changed.length}</strong> 门，无变化{' '}
-              <strong className="font-num">{diff.unchanged}</strong> 门。
-            </div>
+            <p className="border-t border-hairline pt-3 text-callout text-fg-muted">
+              解析到 <strong className="num font-semibold text-fg">{parsed.grades.length}</strong> 门：新增{' '}
+              <strong className="num font-semibold text-fg">{diff.added.length}</strong>，更新{' '}
+              <strong className="num font-semibold text-fg">{diff.changed.length}</strong>，无变化{' '}
+              <span className="num">{diff.unchanged}</span>。
+            </p>
           )}
         </div>
       )}
 
       {submit.error && (
-        <p className="text-sm text-danger">{submit.error instanceof ApiError ? submit.error.message : '导入失败'}</p>
+        <p className="text-callout text-danger">{submit.error instanceof ApiError ? submit.error.message : '导入失败'}</p>
       )}
 
       <Button

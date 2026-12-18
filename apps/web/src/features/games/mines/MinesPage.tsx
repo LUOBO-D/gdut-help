@@ -4,12 +4,25 @@ import { motion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '../../../components/Button';
-import { GlassCard } from '../../../components/GlassCard';
-import { CopyIcon } from '../../../components/icons';
-import { PageHeader } from '../../../components/PageHeader';
+import { CopyIcon, XIcon } from '../../../components/icons';
+import { Segmented } from '../../../components/TextTabs';
 import { toast } from '../../../lib/toast-store';
-import { spring } from '../../../motion/presets';
-import { GameHeaderActions, GameModeSwitch, RankResult, type PlayMode } from '../GameChrome';
+import {
+  BoardOverlay,
+  GameModeSwitch,
+  GameNote,
+  GamePageHeader,
+  GameStage,
+  OverlayCard,
+  OverlayPill,
+  RankResult,
+  RESULT_BTN,
+  RoundResult,
+  Stat,
+  StatRow,
+  type PlayMode,
+} from '../GameChrome';
+import { BurstIcon, FlagIcon, MineIcon } from '../GameIcons';
 import { dailyStreak, formatDuration, selectDailyRecord, useGameRecords } from '../records';
 import {
   challengeRankText,
@@ -42,10 +55,13 @@ type MoveKind = MinesFinish['moves'][number]['k'];
 const LONG_PRESS_MS = 360;
 const CELLS = MINES_COLS * MINES_ROWS;
 
-/** 数字颜色：在浅色和深色玻璃上都看得清的中间色 */
+/**
+ * 数字颜色：扫雷靠颜色一眼分出 1、2、3，保留经典的几种中间色（白天、夜里都看得清），
+ * 1 用墨色，其余各一种色相。
+ */
 const NUMBER_CLASS = [
   '',
-  'text-sky-500',
+  'text-fg',
   'text-emerald-500',
   'text-rose-500',
   'text-violet-500',
@@ -82,8 +98,11 @@ function useTicker(active: boolean, intervalMs: number): number {
 function ElapsedTime({ startedAt, endedAt, penaltyMs }: { startedAt: number | null; endedAt: number | null; penaltyMs: number }) {
   const now = useTicker(startedAt !== null && endedAt === null, 100);
   const elapsed = startedAt === null ? 0 : Math.max(0, (endedAt ?? now) - startedAt);
-  return <span className="font-num font-bold tabular-nums">{formatDuration(elapsed + penaltyMs)}</span>;
+  return <span className="num">{formatDuration(elapsed + penaltyMs)}</span>;
 }
+
+/** 没翻开的格子：一块墨色浅底（翻开后变透明），白天、夜里都分得清 */
+const COVERED = 'bg-fg/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.28)] hover:bg-fg/[0.17]';
 
 /** 每局一盘：哪个种子、算不算成绩 */
 interface Round {
@@ -143,21 +162,23 @@ function Cell({ board, play, idx, onPrimary, onFlag }: CellProps) {
     if (!longPressedRef.current) onPrimary(idx);
   };
 
-  let content: string | number = '';
-  let look = 'surface-subtle surface-subtle-hover shadow-[inset_0_1px_0_var(--glass-highlight)]';
+  let content: ReactNode = '';
+  let look = COVERED;
   if (opened) {
     look = '';
     content = count > 0 ? count : '';
   } else if (blasted) {
-    look = 'bg-danger/35';
-    content = '💥';
+    look = 'bg-danger/25 text-danger';
+    content = <BurstIcon size={17} />;
   } else if (showMine) {
-    look = idx === play.exploded ? 'bg-danger/35' : 'surface-subtle';
-    content = idx === play.exploded ? '💥' : '💣';
+    look = idx === play.exploded ? 'bg-danger/25 text-danger' : 'bg-fg/[0.06] text-fg-muted';
+    content = idx === play.exploded ? <BurstIcon size={17} /> : <MineIcon size={16} />;
   } else if (wrongFlag) {
-    content = '❌';
+    look = `${COVERED} text-danger`;
+    content = <XIcon size={15} />;
   } else if (flagged) {
-    content = '🚩';
+    look = `${COVERED} text-fg`;
+    content = <FlagIcon size={15} strokeWidth={2} />;
   }
 
   const label = opened ? (count > 0 ? `${count}` : '空') : blasted ? '踩过的雷' : flagged ? '已插旗' : '未翻开';
@@ -167,7 +188,7 @@ function Cell({ board, play, idx, onPrimary, onFlag }: CellProps) {
       type="button"
       aria-label={label}
       disabled={(ended && !opened) || blasted}
-      className={`relative grid aspect-square select-none place-items-center rounded-[7px] text-[15px] font-bold leading-none touch-manipulation ${look} ${
+      className={`num relative grid aspect-square select-none place-items-center rounded-[7px] text-[15px] font-bold leading-none touch-manipulation ${look} ${
         opened && count > 0 ? NUMBER_CLASS[count] : ''
       }`}
       onPointerDown={onPointerDown}
@@ -201,7 +222,7 @@ function BlankBoard() {
   return (
     <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${MINES_COLS}, minmax(0, 1fr))` }} aria-hidden="true">
       {Array.from({ length: CELLS }, (_, idx) => (
-        <div key={idx} className="surface-subtle aspect-square rounded-[7px] shadow-[inset_0_1px_0_var(--glass-highlight)]" />
+        <div key={idx} className={`aspect-square rounded-[7px] ${COVERED}`} />
       ))}
     </div>
   );
@@ -334,101 +355,103 @@ function MinesRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mod
 
   let overlay: ReactNode = null;
   if (status === 'connecting') {
-    overlay = <span className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">准备盘面…</span>;
+    overlay = <OverlayPill>准备盘面…</OverlayPill>;
   } else if (status === 'unavailable') {
     overlay = (
-      <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-        <p className="text-sm">{unavailableNote}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
+      <OverlayCard>
+        <p className="text-callout">{unavailableNote}</p>
+        <div className="flex gap-2">
+          <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
             再试一次
           </Button>
-          <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
+          <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
             去排位赛
           </Button>
         </div>
-      </GlassCard>
+      </OverlayCard>
     );
   } else if (usedToday) {
     const doneMs = record?.bestMs ?? null;
     overlay = (
-      <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-        <h2 className="text-lg font-bold">{doneMs !== null ? '今天的挑战完成了' : '今天的挑战已经开始过了'}</h2>
-        {doneMs !== null && (
-          <p className="text-sm text-fg-muted">
-            用时 <span className="font-num text-base font-bold text-fg">{formatDuration(doneMs)}</span>
-            {todayStat && <span className="block text-xs">{challengeRankText(todayStat.rank, todayStat.total)}</span>}
-          </p>
-        )}
-        <p className="text-xs text-fg-muted">每天只算第一次，明天再来{streak > 0 ? ` · 已连续 ${streak} 天` : ''}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
-            再练一次
-          </Button>
-          <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
-            去排位赛
-          </Button>
-        </div>
-      </GlassCard>
+      <RoundResult
+        variant="overlay"
+        title={doneMs !== null ? '今天的挑战完成了' : '今天的挑战已经开始过了'}
+        value={doneMs !== null ? formatDuration(doneMs) : null}
+        meta={
+          <>
+            {todayStat && <span className="block font-medium text-fg">{challengeRankText(todayStat.rank, todayStat.total)}</span>}
+            每天只算第一次，明天再来{streak > 0 ? ` · 已连续 ${streak} 天` : ''}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
+              再练一次
+            </Button>
+            <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
+              去排位赛
+            </Button>
+          </>
+        }
+      />
     );
   } else if (status === 'ready') {
     overlay = (
-      <div className="space-y-3 text-center">
+      <div className="flex flex-col items-center gap-3 text-center">
         <Button className="h-12 px-8 text-base" onClick={() => void begin()}>
           {daily ? '开始挑战' : '开始'}
         </Button>
-        <p className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">
-          {daily ? '全校同一盘 · 只算第一次 · 踩雷加 10 秒' : '盘面一出现就计时 · 每局都算'}
-        </p>
+        <OverlayPill>{daily ? '全校同一盘 · 只算第一次 · 踩雷加 10 秒' : '盘面一出现就计时 · 每局都算'}</OverlayPill>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-[420px] space-y-3">
-      <div className="flex items-center gap-2 text-sm">
-        <div className="glass-thin flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2" title="剩余雷数">
-          <span aria-hidden="true">🚩</span>
-          <span className="font-num font-bold tabular-nums">{round && play ? flagsLeft(round.board, play) : MINES_COUNT}</span>
-        </div>
-        <div className="glass-thin flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl px-3 py-2" title={daily ? '用时（含罚时）' : '用时'}>
-          <span aria-hidden="true">⏱</span>
-          <ElapsedTime startedAt={startedAt} endedAt={endedAt} penaltyMs={hits * MINES_HIT_PENALTY_MS} />
-          {daily ? (
-            hits > 0 && <span className="ml-auto shrink-0 text-xs font-semibold text-danger">💥 {hits}</span>
-          ) : (
-            record?.bestMs != null && <span className="ml-auto truncate text-xs text-fg-muted">今日最快 {formatDuration(record.bestMs)}</span>
-          )}
-        </div>
-        <div className="glass-thin grid shrink-0 grid-cols-2 rounded-full p-1" role="radiogroup" aria-label="点击时">
-          {(
-            [
-              { id: 'dig', label: '⛏', name: '翻开' },
-              { id: 'flag', label: '🚩', name: '插旗' },
-            ] as const
-          ).map((item) => {
-            const active = tool === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={item.name}
-                onClick={() => setTool(item.id)}
-                className="relative size-8 rounded-full text-base"
-              >
-                {active && (
-                  <motion.span layoutId={`mines-tool-pill-${mode}`} className="absolute inset-0 rounded-full bg-accent/25" transition={spring.snappy} />
-                )}
-                <span className="relative">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <GlassCard variant="thin" className="relative p-2">
+    <GameStage
+      stats={
+        <StatRow
+          action={
+            <Segmented
+              items={[
+                { id: 'dig', label: '翻开' },
+                { id: 'flag', label: '插旗' },
+              ]}
+              value={tool}
+              onChange={setTool}
+              layoutId={`mines-tool-${mode}`}
+              label="点击时"
+            />
+          }
+        >
+          <Stat
+            label="剩余"
+            icon={<FlagIcon size={13} />}
+            value={round && play ? flagsLeft(round.board, play) : MINES_COUNT}
+            className="w-14"
+          />
+          <Stat
+            label={daily ? '用时（含罚时）' : '用时'}
+            value={<ElapsedTime startedAt={startedAt} endedAt={endedAt} penaltyMs={hits * MINES_HIT_PENALTY_MS} />}
+            hint={
+              daily ? (
+                hits > 0 && <span className="font-semibold text-danger">踩雷 {hits} 次</span>
+              ) : record?.bestMs != null ? (
+                `今日最快 ${formatDuration(record.bestMs)}`
+              ) : undefined
+            }
+          />
+        </StatRow>
+      }
+      aside={
+        !ended && (
+          <GameNote>
+            {playing && round.session.note ? `${round.session.note} · ` : ''}
+            点格子翻开 · 长按插旗 · 点数字快速翻开周围
+          </GameNote>
+        )
+      }
+    >
+      <div className="relative rounded-2xl bg-group p-2">
         {playing ? (
           <div
             className="grid gap-1"
@@ -443,69 +466,66 @@ function MinesRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mod
         ) : (
           <BlankBoard />
         )}
-        {overlay && <div className="absolute inset-0 grid place-items-center p-6">{overlay}</div>}
-      </GlassCard>
+        {overlay && <BoardOverlay>{overlay}</BoardOverlay>}
+      </div>
 
       {playing && play.status === 'won' && (
-        <GlassCard className="space-y-3 p-4 text-center">
-          <h2 className="text-lg font-bold">
-            通关！用时 <span className="font-num">{formatDuration(totalMs)}</span>
-            {newBest && !daily && (
-              <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">今日最快</span>
-            )}
-          </h2>
-          <p className="text-xs text-fg-muted">
-            {hits > 0 ? `踩雷 ${hits} 次 · 罚时 ${(hits * MINES_HIT_PENALTY_MS) / 1000} 秒` : daily ? '零失误' : ''}
-            {!daily && record?.bestMs != null ? `今天第 ${record.tries} 局 · 今日最快 ${formatDuration(record.bestMs)}` : ''}
-            {daily && streak > 0 && round.counts ? ` · 连续 ${streak} 天` : ''}
-          </p>
-          <RankResult game={game} state={submitState} onRetry={retry} />
-          <div className="grid grid-cols-2 gap-2">
-            {round.counts ? (
-              <Button
-                variant="ghost"
-                className="h-11 gap-1.5 text-sm"
-                onClick={() => void copyShare(shareText(mode, round.date, totalMs, hits, submitState, streak))}
-              >
-                <CopyIcon size={16} />
-                晒成绩
-              </Button>
-            ) : (
-              // 练习局不晒成绩：今天算数的那一局才是成绩
-              <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
-                再练一次
-              </Button>
-            )}
-            {daily ? (
-              <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
-                去排位赛
-              </Button>
-            ) : (
-              <Button className="h-11 text-sm" onClick={() => void begin()}>
-                再来一局
-              </Button>
-            )}
-          </div>
-        </GlassCard>
+        <RoundResult
+          title="通关 · 用时"
+          value={formatDuration(totalMs)}
+          badge={newBest && !daily ? '今日最快' : undefined}
+          meta={
+            <>
+              {hits > 0 ? `踩雷 ${hits} 次 · 罚时 ${(hits * MINES_HIT_PENALTY_MS) / 1000} 秒` : daily ? '零失误' : ''}
+              {!daily && record?.bestMs != null ? `今天第 ${record.tries} 局 · 今日最快 ${formatDuration(record.bestMs)}` : ''}
+              {daily && streak > 0 && round.counts ? ` · 连续 ${streak} 天` : ''}
+            </>
+          }
+          rank={<RankResult game={game} state={submitState} onRetry={retry} />}
+          actions={
+            <>
+              {round.counts ? (
+                <Button
+                  variant="ghost"
+                  className={`${RESULT_BTN} gap-1.5`}
+                  onClick={() => void copyShare(shareText(mode, round.date, totalMs, hits, submitState, streak))}
+                >
+                  <CopyIcon size={16} />
+                  晒成绩
+                </Button>
+              ) : (
+                // 练习局不晒成绩：今天算数的那一局才是成绩
+                <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
+                  再练一次
+                </Button>
+              )}
+              {daily ? (
+                <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
+                  去排位赛
+                </Button>
+              ) : (
+                <Button className={RESULT_BTN} onClick={() => void begin()}>
+                  再来一局
+                </Button>
+              )}
+            </>
+          }
+        />
       )}
 
       {playing && play.status === 'lost' && (
-        <GlassCard className="space-y-3 p-4 text-center">
-          <h2 className="text-lg font-bold">踩到雷了 💥</h2>
-          <p className="text-xs text-fg-muted">换一盘新的再来，每局都算</p>
-          <Button className="h-11 w-full text-sm" onClick={() => void begin()}>
-            再来一局
-          </Button>
-        </GlassCard>
+        <RoundResult
+          title="踩到雷了"
+          value={<BurstIcon size={44} className="mx-auto text-danger" />}
+          meta="换一盘新的再来，每局都算"
+          actions={
+            <Button className={RESULT_BTN} onClick={() => void begin()}>
+              再来一局
+            </Button>
+          }
+        />
       )}
-
-      {!ended && (
-        <p className="text-center text-xs text-fg-muted">
-          {playing && round.session.note ? `${round.session.note} · ` : ''}
-          点格子翻开 · 长按插旗 · 点数字快速翻开周围
-        </p>
-      )}
-    </div>
+    </GameStage>
   );
 }
 
@@ -517,10 +537,10 @@ export function MinesPage() {
 
   return (
     <>
-      <PageHeader
+      <GamePageHeader
+        game="mines"
         title="扫雷"
         subtitle={mode === 'daily' ? `${month}月${day}日 · 全校同一盘 · 只算第一次` : '每局新盘 · 不用猜 · 比今天最快'}
-        action={<GameHeaderActions game="mines" />}
       />
       <GameModeSwitch id="mines" mode={mode} onChange={setMode} />
       <MinesRound key={mode} mode={mode} onSwitchMode={setMode} />

@@ -1,10 +1,19 @@
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '../../../components/Button';
-import { GlassCard } from '../../../components/GlassCard';
-import { PageHeader } from '../../../components/PageHeader';
 import { toast } from '../../../lib/toast-store';
-import { GameHeaderActions, RankResult } from '../GameChrome';
+import {
+  BoardOverlay,
+  GameNote,
+  GamePageHeader,
+  GameStage,
+  OverlayPill,
+  RankResult,
+  RESULT_BTN,
+  RoundResult,
+  Stat,
+  StatRow,
+} from '../GameChrome';
 import { selectBestScore, useGameRecords } from '../records';
 import { finishPlaySession, startPlaySession, useRoundSubmit, type PlaySession } from '../session';
 import {
@@ -168,7 +177,8 @@ function drawFrame(
     const cy = e.y * pxPerUnit;
     ctx.save();
     ctx.globalAlpha = 1 - t;
-    ctx.strokeStyle = '#ffffff';
+    // 光环用文字色：浅色内容页上白圈看不见
+    ctx.strokeStyle = palette.fg;
     ctx.lineWidth = 3 * dpr * (1 - t) + 0.5;
     ctx.beginPath();
     ctx.arc(cx, cy, e.radius * pxPerUnit * (1 + t * 0.5), 0, Math.PI * 2);
@@ -386,100 +396,98 @@ export function MergeGamePage() {
 
   return (
     <>
-      <PageHeader
-        title="合个大瓜"
-        subtitle="同款水果一碰就合成 · 比本周最高分"
-        action={<GameHeaderActions game="merge" />}
-      />
+      <GamePageHeader game="merge" title="合个大瓜" subtitle="同款水果一碰就合成 · 比本周最高分" />
 
-      <div className="mx-auto w-full" style={{ maxWidth: size.width || MAX_CANVAS_WIDTH }}>
-        <div className="mb-3 flex items-center gap-2 text-sm">
-          <div className="glass-thin flex min-w-0 flex-1 items-baseline gap-1.5 rounded-2xl px-3 py-2">
-            <span className="text-xs text-fg-muted">得分</span>
-            <span className="font-num text-lg font-bold tabular-nums">{hud.score}</span>
-            <span className="ml-auto truncate text-xs text-fg-muted">最高 {Math.max(best, hud.score)}</span>
-          </div>
-          <div className="glass-thin flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2" title={`下一个：${next.name}`}>
-            <span className="text-xs text-fg-muted">下一个</span>
-            <span className="text-lg leading-none" aria-label={next.name}>
-              {next.emoji}
-            </span>
-          </div>
-          <Button variant="ghost" className="h-10 shrink-0 px-3 text-sm" onClick={restart}>
-            重开
-          </Button>
-        </div>
-      </div>
-
-      <div ref={wrapRef} className="w-full">
-        <div
-          className="relative mx-auto outline-none"
-          style={{ width: size.width || undefined, height: size.height || undefined }}
-          tabIndex={0}
-          role="application"
-          aria-label={`合个大瓜游戏区。当前手上是${current.name}，左右方向键移动，空格投下`}
-          onKeyDown={onKeyDown}
-        >
-          {/* 圆角收小，避免角落里的水果被裁掉 */}
-          <GlassCard variant="thin" className="absolute inset-0 overflow-hidden rounded-xl">
-            <canvas
-              ref={canvasRef}
-              className="block size-full touch-none select-none"
-              onPointerDown={(e) => {
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                } catch {
-                  // 指针已经抬起等情况下会抛错，不影响瞄准
-                }
-                aimFromEvent(e);
-              }}
-              onPointerMove={(e) => {
-                if (e.pointerType === 'mouse' || e.buttons > 0) aimFromEvent(e);
-              }}
-              onPointerUp={(e) => {
-                aimFromEvent(e);
-                requestDrop();
-              }}
-            />
-          </GlassCard>
-
-          {connecting && !hud.over && (
-            // 网络快时一闪而过，晚一点再显示，免得闪一下
-            <motion.div
-              className="pointer-events-none absolute inset-x-0 top-1/3 grid place-items-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-            >
-              <span className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">连接排行榜…</span>
-            </motion.div>
-          )}
-
-          {hud.over && (
-            <div className="absolute inset-0 grid place-items-center p-6">
-              <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-                <div className="text-3xl" aria-hidden="true">
-                  🍉
-                </div>
-                <h2 className="text-xl font-bold">装不下啦</h2>
-                <p className="text-sm text-fg-muted">
-                  本局 <span className="font-num text-lg font-bold text-fg">{hud.score}</span> 分
-                  {newBest && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">新纪录</span>}
-                </p>
-                <p className="text-xs text-fg-muted">本机最高 {Math.max(best, hud.score)} 分</p>
-                <RankResult game="merge" state={submitState} onRetry={retry} />
-                <Button className="h-11 w-full" onClick={restart}>
-                  再来一局
-                </Button>
-              </GlassCard>
+      <GameStage
+        stats={
+          <StatRow
+            action={
+              <Button variant="ghost" className="h-10 px-3.5 text-callout" onClick={restart}>
+                重开
+              </Button>
+            }
+          >
+            <Stat label="得分" value={hud.score} />
+            <Stat label="最高" value={Math.max(best, hud.score)} className="text-fg-muted" />
+            <div className="min-w-0" title={`下一个：${next.name}`}>
+              <p className="text-label text-fg-muted">下一个</p>
+              <p className="mt-0.5 text-[26px] leading-9" aria-label={next.name}>
+                {next.emoji}
+              </p>
             </div>
-          )}
-        </div>
-      </div>
+          </StatRow>
+        }
+        aside={<GameNote>{roundNote ?? '按住左右拖动瞄准，松手投下 · 两个一样的水果相碰会合成更大的'}</GameNote>}
+      >
+        <div ref={wrapRef} className="w-full">
+          <div
+            className="relative mx-auto rounded-2xl outline-none"
+            style={{ width: size.width || undefined, height: size.height || undefined }}
+            tabIndex={0}
+            role="application"
+            aria-label={`合个大瓜游戏区。当前手上是${current.name}，左右方向键移动，空格投下`}
+            onKeyDown={onKeyDown}
+          >
+            {/* 圆角收小，避免角落里的水果被裁掉 */}
+            <div className="absolute inset-0 overflow-hidden rounded-xl bg-group">
+              <canvas
+                ref={canvasRef}
+                className="block size-full touch-none select-none"
+                onPointerDown={(e) => {
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // 指针已经抬起等情况下会抛错，不影响瞄准
+                  }
+                  aimFromEvent(e);
+                }}
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'mouse' || e.buttons > 0) aimFromEvent(e);
+                }}
+                onPointerUp={(e) => {
+                  aimFromEvent(e);
+                  requestDrop();
+                }}
+              />
+            </div>
 
-      <p className="mt-3 text-center text-xs text-fg-muted">
-        {roundNote ?? '按住左右拖动瞄准，松手投下 · 两个一样的水果相碰会合成更大的'}
-      </p>
+            {connecting && !hud.over && (
+              // 网络快时一闪而过，晚一点再显示，免得闪一下
+              <motion.div
+                className="pointer-events-none absolute inset-x-0 top-1/3 grid place-items-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.4 }}
+              >
+                <OverlayPill>连接排行榜…</OverlayPill>
+              </motion.div>
+            )}
+
+            {hud.over && (
+              <BoardOverlay>
+                <RoundResult
+                  variant="overlay"
+                  title="装不下啦"
+                  value={
+                    <>
+                      {hud.score}
+                      <span className="ml-1 text-headline font-medium text-fg-muted">分</span>
+                    </>
+                  }
+                  badge={newBest ? '新纪录' : undefined}
+                  meta={`本机最高 ${Math.max(best, hud.score)} 分`}
+                  rank={<RankResult game="merge" state={submitState} onRetry={retry} />}
+                  actions={
+                    <Button className={RESULT_BTN} onClick={restart}>
+                      再来一局
+                    </Button>
+                  }
+                />
+              </BoardOverlay>
+            )}
+          </div>
+        </div>
+      </GameStage>
     </>
   );
 }

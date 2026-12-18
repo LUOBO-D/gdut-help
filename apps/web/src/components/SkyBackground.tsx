@@ -140,9 +140,12 @@ function SkyLayer({
   const style = resolveScenePalette(scene, timePhase);
   return (
     <div className="absolute inset-0" style={{ background: style.sky }}>
-      <Glow color={style.glows[0]} animate={animateGlows} className="-left-[20vmax] -top-[18vmax] size-[60vmax]" dx="8vw" dy="6vh" duration={22} />
-      <Glow color={style.glows[1]} animate={animateGlows} className="-right-[25vmax] top-[20vh] size-[55vmax]" dx="-10vw" dy="-5vh" duration={28} />
-      <Glow color={style.glows[2]} animate={animateGlows} className="-bottom-[25vmax] left-[10vw] size-[50vmax]" dx="6vw" dy="-8vh" duration={34} />
+      {/* 光斑跟着底栏的入口一起转（--sky-pan 由 AppShell 写入） */}
+      <div className="sky-pan-layer">
+        <Glow color={style.glows[0]} animate={animateGlows} className="-left-[20vmax] -top-[18vmax] size-[60vmax]" dx="8vw" dy="6vh" duration={22} />
+        <Glow color={style.glows[1]} animate={animateGlows} className="-right-[25vmax] top-[20vh] size-[55vmax]" dx="-10vw" dy="-5vh" duration={28} />
+        <Glow color={style.glows[2]} animate={animateGlows} className="-bottom-[25vmax] left-[10vw] size-[50vmax]" dx="6vw" dy="-8vh" duration={34} />
+      </div>
     </div>
   );
 }

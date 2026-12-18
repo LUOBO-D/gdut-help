@@ -1,15 +1,26 @@
 import { parseDate, today } from '@gduthelp/shared';
 import { gamePeriodKey, weekStart } from '@gduthelp/shared/games';
-import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '../../../components/Button';
-import { GlassCard } from '../../../components/GlassCard';
 import { CopyIcon } from '../../../components/icons';
-import { PageHeader } from '../../../components/PageHeader';
 import { toast } from '../../../lib/toast-store';
-import { spring } from '../../../motion/presets';
-import { GameHeaderActions, GameModeSwitch, RankResult, type PlayMode } from '../GameChrome';
+import {
+  BoardOverlay,
+  GameModeSwitch,
+  GameNote,
+  GamePageHeader,
+  GameStage,
+  OverlayCard,
+  OverlayPill,
+  RankResult,
+  RESULT_BTN,
+  RoundResult,
+  Stat,
+  StatRow,
+  type PlayMode,
+} from '../GameChrome';
+import { EraseIcon, FlameIcon, PencilIcon } from '../GameIcons';
 import { bestSince, dailyStreak, formatDuration, selectDailyRecord, useGameRecords } from '../records';
 import {
   challengeRankText,
@@ -137,7 +148,7 @@ function useTicker(active: boolean, intervalMs: number): number {
 /** 单独的计时显示：每 100ms 只重绘这一小块 */
 function ElapsedTime({ clock }: { clock: Clock }) {
   const now = useTicker(clock.since !== null, 100);
-  return <span className="font-num font-bold tabular-nums">{formatDuration(elapsedOf(clock, now))}</span>;
+  return <span className="num">{formatDuration(elapsedOf(clock, now))}</span>;
 }
 
 function shareText(mode: PlayMode, date: string, ms: number, submit: SubmitState, streak: number): string {
@@ -187,10 +198,11 @@ interface CellProps {
 
 function Cell({ idx, value, given, notes, selected, peer, sameDigit, conflict, disabled, onSelect }: CellProps) {
   let bg = '';
-  if (selected) bg = 'bg-accent/35';
+  // 选中的这一格（「现在」）用强调色；同数字、同行同列同宫用深浅不同的墨色
+  if (selected) bg = 'bg-accent/25 shadow-[inset_0_0_0_2px_var(--accent)]';
   else if (conflict) bg = 'bg-danger/15';
-  else if (sameDigit) bg = 'bg-accent/20';
-  else if (peer) bg = 'bg-fg/[0.07]';
+  else if (sameDigit) bg = 'bg-fg/[0.14]';
+  else if (peer) bg = 'bg-fg/[0.05]';
 
   const color = conflict ? 'text-danger' : given ? 'text-fg' : 'text-accent';
   const r = Math.floor(idx / 9) + 1;
@@ -208,7 +220,7 @@ function Cell({ idx, value, given, notes, selected, peer, sameDigit, conflict, d
       className={`relative grid aspect-square select-none place-items-center leading-none touch-manipulation ${borderClass(idx)} ${bg}`}
     >
       {value !== '0' ? (
-        <span className={`font-num text-[21px] ${given ? 'font-bold' : 'font-semibold'} ${color}`}>{value}</span>
+        <span className={`num text-[21px] ${given ? 'font-semibold' : 'font-medium'} ${color}`}>{value}</span>
       ) : notes !== 0 ? (
         <span className="grid size-full grid-cols-3 grid-rows-3 p-[2px] text-[9px] font-medium text-fg-muted" aria-hidden="true">
           {DIGITS.map((d) => (
@@ -222,10 +234,13 @@ function Cell({ idx, value, given, notes, selected, peer, sameDigit, conflict, d
   );
 }
 
+/** 盘面外框：和宫线一样粗 */
+const BOARD_EDGE = 'border-2 border-fg/45 bg-[var(--sheet-solid)]';
+
 /** 还没开局时的盘面：空格子，看不到题 */
 function BlankGrid() {
   return (
-    <div className="grid grid-cols-9 overflow-hidden rounded-lg border-2 border-fg/45" aria-hidden="true">
+    <div className={`grid grid-cols-9 overflow-hidden rounded-lg ${BOARD_EDGE}`} aria-hidden="true">
       {Array.from({ length: SUDOKU_CELLS }, (_, idx) => (
         <div key={idx} className={`aspect-square ${borderClass(idx)}`} />
       ))}
@@ -482,86 +497,89 @@ function SudokuRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mo
 
   let overlay: ReactNode = null;
   if (status === 'connecting') {
-    overlay = <span className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">准备题目…</span>;
+    overlay = <OverlayPill>准备题目…</OverlayPill>;
   } else if (status === 'unavailable') {
     overlay = (
-      <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-        <p className="text-sm">{unavailableNote}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
+      <OverlayCard>
+        <p className="text-callout">{unavailableNote}</p>
+        <div className="flex gap-2">
+          <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
             再试一次
           </Button>
-          <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
+          <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
             去排位赛
           </Button>
         </div>
-      </GlassCard>
+      </OverlayCard>
     );
   } else if (usedToday) {
     const doneMs = record?.bestMs ?? null;
     overlay = (
-      <GlassCard variant="thick" className="w-full max-w-xs space-y-3 p-5 text-center">
-        <h2 className="text-lg font-bold">{doneMs !== null ? '今天的挑战完成了' : '今天的挑战已经开始过了'}</h2>
-        {doneMs !== null && (
-          <p className="text-sm text-fg-muted">
-            用时 <span className="font-num text-base font-bold text-fg">{formatDuration(doneMs)}</span>
-            {todayStat && <span className="block text-xs">{challengeRankText(todayStat.rank, todayStat.total)}</span>}
-          </p>
-        )}
-        <p className="text-xs text-fg-muted">每天只算第一次，明天再来{streak > 0 ? ` · 已连续 ${streak} 天` : ''}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
-            再练一次
-          </Button>
-          <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
-            去排位赛
-          </Button>
-        </div>
-      </GlassCard>
+      <RoundResult
+        variant="overlay"
+        title={doneMs !== null ? '今天的挑战完成了' : '今天的挑战已经开始过了'}
+        value={doneMs !== null ? formatDuration(doneMs) : null}
+        meta={
+          <>
+            {todayStat && <span className="block font-medium text-fg">{challengeRankText(todayStat.rank, todayStat.total)}</span>}
+            每天只算第一次，明天再来{streak > 0 ? ` · 已连续 ${streak} 天` : ''}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
+              再练一次
+            </Button>
+            <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
+              去排位赛
+            </Button>
+          </>
+        }
+      />
     );
   } else if (status === 'ready') {
     overlay = (
-      <div className="space-y-3 text-center">
+      <div className="flex flex-col items-center gap-3 text-center">
         <Button className="h-12 px-8 text-base" onClick={() => void begin()}>
           {daily ? '开始挑战' : '开始'}
         </Button>
-        <p className="glass-thin rounded-full px-3 py-1.5 text-xs text-fg-muted">
-          {daily ? '全校同一题 · 只算第一次' : '题目一出现就计时 · 每局都算'}
-        </p>
+        <OverlayPill>{daily ? '全校同一题 · 只算第一次' : '题目一出现就计时 · 每局都算'}</OverlayPill>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-[420px] space-y-3">
-      <div className="flex items-center gap-2 text-sm">
-        <div className="glass-thin flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl px-3 py-2" title="用时">
-          <span aria-hidden="true">⏱</span>
-          <ElapsedTime clock={clock} />
-          {!daily && weekBest !== null && (
-            <span className="ml-auto truncate text-xs text-fg-muted">本周最快 {formatDuration(weekBest)}</span>
-          )}
-        </div>
-        {daily && streak > 0 && (
-          <div className="glass-thin flex shrink-0 items-center gap-1 rounded-2xl px-3 py-2" title="连续完成天数">
-            <span aria-hidden="true">🔥</span>
-            <span className="font-num font-bold tabular-nums">{streak}</span>
-          </div>
-        )}
-        {!daily && playing && (
-          <Button
-            variant="ghost"
-            className={`h-10 shrink-0 px-3 text-sm ${confirmingSkip ? 'text-danger' : ''}`}
-            onClick={onSkip}
-          >
-            {confirmingSkip ? '再点一次' : '换一题'}
-          </Button>
-        )}
-      </div>
-
-      <GlassCard variant="thin" className="relative p-1.5">
+    <GameStage
+      stats={
+        <StatRow
+          action={
+            !daily && playing ? (
+              <Button variant="ghost" className={`h-10 px-3.5 text-callout ${confirmingSkip ? 'text-danger' : ''}`} onClick={onSkip}>
+                {confirmingSkip ? '再点一次' : '换一题'}
+              </Button>
+            ) : undefined
+          }
+        >
+          <Stat
+            label="用时"
+            value={<ElapsedTime clock={clock} />}
+            hint={!daily && weekBest !== null ? `本周最快 ${formatDuration(weekBest)}` : undefined}
+          />
+          {daily && streak > 0 && <Stat label="连续" icon={<FlameIcon size={13} />} value={`${streak} 天`} />}
+        </StatRow>
+      }
+      aside={
+        playing && (
+          <GameNote>
+            {round?.session.note ? `${round.session.note} · ` : ''}
+            点格子选中，再点数字填入 · 切走时停表
+          </GameNote>
+        )
+      }
+    >
+      <div className="relative rounded-2xl bg-group p-1.5">
         {playing || won ? (
-          <div className="grid grid-cols-9 overflow-hidden rounded-lg border-2 border-fg/45" role="grid" aria-label="数独盘面">
+          <div className={`grid grid-cols-9 overflow-hidden rounded-lg ${BOARD_EDGE}`} role="grid" aria-label="数独盘面">
             {Array.from({ length: SUDOKU_CELLS }, (_, idx) => {
               const value = grid[idx] ?? '0';
               return (
@@ -584,47 +602,50 @@ function SudokuRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mo
         ) : (
           <BlankGrid />
         )}
-        {overlay && <div className="absolute inset-0 grid place-items-center p-6">{overlay}</div>}
-      </GlassCard>
+        {overlay && <BoardOverlay>{overlay}</BoardOverlay>}
+      </div>
 
       {won && round ? (
-        <GlassCard className="space-y-3 p-4 text-center">
-          <h2 className="text-lg font-bold">
-            完成！用时 <span className="font-num">{formatDuration(finalMs)}</span>
-            {newBest && (
-              <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">本周最快</span>
-            )}
-          </h2>
-          <p className="text-xs text-fg-muted">
-            {daily
+        <RoundResult
+          title="完成 · 用时"
+          value={formatDuration(finalMs)}
+          badge={newBest ? '本周最快' : undefined}
+          meta={
+            daily
               ? `${round.counts ? '今天的挑战' : '练习局'}${streak > 0 && round.counts ? ` · 连续 ${streak} 天` : ''}`
               : weekBest !== null
                 ? `本周最快 ${formatDuration(weekBest)}`
-                : ''}
-          </p>
-          <RankResult game={game} state={submitState} onRetry={retry} />
-          <div className="grid grid-cols-2 gap-2">
-            {round.counts ? (
-              <Button variant="ghost" className="h-11 gap-1.5 text-sm" onClick={() => void copyShare(shareText(mode, round.date, finalMs, submitState, streak))}>
-                <CopyIcon size={16} />
-                晒成绩
-              </Button>
-            ) : (
-              <Button variant="ghost" className="h-11 text-sm" onClick={() => void begin()}>
-                再练一次
-              </Button>
-            )}
-            {daily ? (
-              <Button className="h-11 text-sm" onClick={() => onSwitchMode('ranked')}>
-                去排位赛
-              </Button>
-            ) : (
-              <Button className="h-11 text-sm" onClick={() => void begin()}>
-                再来一题
-              </Button>
-            )}
-          </div>
-        </GlassCard>
+                : undefined
+          }
+          rank={<RankResult game={game} state={submitState} onRetry={retry} />}
+          actions={
+            <>
+              {round.counts ? (
+                <Button
+                  variant="ghost"
+                  className={`${RESULT_BTN} gap-1.5`}
+                  onClick={() => void copyShare(shareText(mode, round.date, finalMs, submitState, streak))}
+                >
+                  <CopyIcon size={16} />
+                  晒成绩
+                </Button>
+              ) : (
+                <Button variant="ghost" className={RESULT_BTN} onClick={() => void begin()}>
+                  再练一次
+                </Button>
+              )}
+              {daily ? (
+                <Button className={RESULT_BTN} onClick={() => onSwitchMode('ranked')}>
+                  去排位赛
+                </Button>
+              ) : (
+                <Button className={RESULT_BTN} onClick={() => void begin()}>
+                  再来一题
+                </Button>
+              )}
+            </>
+          }
+        />
       ) : playing ? (
         <div className="space-y-2">
           <div className="grid grid-cols-9 gap-1">
@@ -636,9 +657,9 @@ function SudokuRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mo
                   type="button"
                   aria-label={noteMode ? `笔记 ${d}` : `填 ${d}`}
                   onClick={() => pressDigit(d)}
-                  className={`surface-subtle surface-subtle-hover h-12 rounded-xl font-num font-bold touch-manipulation ${
-                    noteMode ? 'text-base text-fg-muted' : 'text-xl text-fg'
-                  } ${full ? 'opacity-35' : ''}`}
+                  className={`num h-12 rounded-xl bg-group touch-manipulation transition-colors hover:bg-[var(--group-bg-hover)] active:bg-fg/[0.12] ${
+                    noteMode ? 'text-callout font-medium text-fg-muted' : 'text-[22px] font-medium text-fg'
+                  } ${full ? 'opacity-30' : ''}`}
                 >
                   {d}
                 </button>
@@ -650,24 +671,21 @@ function SudokuRound({ mode, onSwitchMode }: { mode: PlayMode; onSwitchMode: (mo
               type="button"
               aria-pressed={noteMode}
               onClick={() => setNoteMode((m) => !m)}
-              className="glass-thin relative h-11 rounded-2xl text-sm touch-manipulation"
+              className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl text-callout font-semibold touch-manipulation transition-colors ${
+                noteMode ? 'bg-fg text-fg-inverse' : 'bg-group text-fg hover:bg-[var(--group-bg-hover)]'
+              }`}
             >
-              {noteMode && (
-                <motion.span layoutId={`sudoku-note-pill-${mode}`} className="absolute inset-0 rounded-2xl bg-accent/25" transition={spring.snappy} />
-              )}
-              <span className="relative">✏️ 笔记 {noteMode ? '开' : '关'}</span>
+              <PencilIcon size={16} />
+              笔记 {noteMode ? '开' : '关'}
             </button>
-            <Button variant="ghost" className="h-11 text-sm" onClick={() => place(0)}>
-              ⌫ 擦除
+            <Button variant="ghost" className="h-11 gap-1.5 text-callout" onClick={() => place(0)}>
+              <EraseIcon size={17} />
+              擦除
             </Button>
           </div>
-          <p className="text-center text-xs text-fg-muted">
-            {round?.session.note ? `${round.session.note} · ` : ''}
-            点格子选中，再点数字填入 · 切走时停表
-          </p>
         </div>
       ) : null}
-    </div>
+    </GameStage>
   );
 }
 
@@ -679,10 +697,10 @@ export function SudokuPage() {
 
   return (
     <>
-      <PageHeader
+      <GamePageHeader
+        game="sudoku"
         title="数独"
         subtitle={mode === 'daily' ? `${month}月${day}日 · 全校同一题 · 只算第一次` : '每局新题 · 唯一解 · 比本周最快'}
-        action={<GameHeaderActions game="sudoku" />}
       />
       <GameModeSwitch id="sudoku" mode={mode} onChange={setMode} />
       <SudokuRound key={mode} mode={mode} onSwitchMode={setMode} />

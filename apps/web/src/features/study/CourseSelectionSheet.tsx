@@ -14,7 +14,8 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Chip, Field } from '../../components/Field';
+import { DateTimeField } from '../../components/DateTimeField';
+import { Field } from '../../components/Field';
 import { ExternalLinkIcon, PlusIcon } from '../../components/icons';
 import { Sheet } from '../../components/Sheet';
 import { api, ApiError } from '../../lib/api';
@@ -22,6 +23,7 @@ import { jwSelectionWindowsPayload, JwLoginRequired, loginToJw, openJwSelectionP
 import { isNative } from '../../lib/platform';
 import { keys } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
+import { Dot, InkChip } from '../scores/score-ui';
 
 function toLocalDatetimeInput(iso: string): string {
   const d = new Date(iso);
@@ -239,17 +241,17 @@ export function CourseSelectionSheet({ open, items, now, onClose }: CourseSelect
       {mode === 'list' ? (
         <div className="space-y-3.5 pb-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Button className="h-9 flex-1 gap-1 text-xs" onClick={openCreate}>
-              <PlusIcon size={14} />
+            <Button className="h-11 flex-1 gap-1 text-callout" onClick={openCreate}>
+              <PlusIcon size={16} />
               添加选课时间
             </Button>
             {isNative && (
               <>
-                <Button variant="ghost" className="h-9 px-3 text-xs" loading={syncingJw} onClick={() => void handleSyncJw()}>
+                <Button variant="ghost" className="h-11 px-4 text-callout" loading={syncingJw} onClick={() => void handleSyncJw()}>
                   同步教务
                 </Button>
-                <Button variant="ghost" className="h-9 gap-1 px-3 text-xs" onClick={() => void openJwSelectionPage()}>
-                  <ExternalLinkIcon size={13} />
+                <Button variant="ghost" className="h-11 gap-1 px-4 text-callout" onClick={() => void openJwSelectionPage()}>
+                  <ExternalLinkIcon size={15} />
                   去选课
                 </Button>
               </>
@@ -257,47 +259,40 @@ export function CourseSelectionSheet({ open, items, now, onClose }: CourseSelect
           </div>
 
           {items.length === 0 ? (
-            <div className="surface-subtle space-y-2 rounded-2xl p-4 text-center">
-              <p className="text-sm font-medium">还没有设置选课提醒</p>
-              <p className="text-xs leading-relaxed text-fg-muted">
+            <div className="py-2">
+              <p className="text-headline">还没有选课提醒</p>
+              <p className="mt-1 text-callout text-fg-muted">
                 录入正选/公选/体育抢课时间后，首页会展示倒计时，{isNative ? '手机端还会在开抢前准点推送本地通知。' : '不错过每一次抢课窗口。'}
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y divide-hairline">
               {items.map((item) => {
                 const status = selectionStatus(item, now);
                 const countdown = selectionCountdownText(item, now);
                 return (
-                  <div
+                  <li
                     key={item.id}
-                    className={`surface-subtle flex items-start justify-between gap-3 rounded-2xl p-3.5 ${
+                    className={`flex items-start justify-between gap-3 py-3.5 ${
                       status === 'ended' || !item.enabled ? 'opacity-60' : ''
                     }`}
                   >
                     <button type="button" onClick={() => openEdit(item)} className="min-w-0 flex-1 text-left">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-semibold">{item.title}</span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                            status === 'ongoing'
-                              ? 'bg-emerald-500/18 text-emerald-600 dark:text-emerald-300'
-                              : status === 'upcoming'
-                                ? 'bg-accent/15 text-accent'
-                                : 'bg-current/10 text-fg-muted'
-                          }`}
-                        >
-                          {countdown}
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <span className="truncate text-body font-medium">{item.title}</span>
+                        <span className="num inline-flex shrink-0 items-center gap-1 text-caption font-medium">
+                          <Dot tone={status === 'ongoing' ? 'ok' : status === 'upcoming' ? 'warn' : 'muted'} />
+                          <span className={status === 'ended' ? 'text-fg-muted' : 'text-fg'}>{countdown}</span>
                         </span>
                       </div>
-                      <p className="mt-1 font-num text-xs text-fg-muted tabular-nums">
+                      <p className="num mt-0.5 text-caption text-fg-muted">
                         {formatShortTime(item.startAt)}
                         {item.endAt ? ` – ${formatShortTime(item.endAt)}` : ''}
                         {' · '}
                         {SELECTION_KIND_LABELS[item.kind]}
                       </p>
                       {item.leadMinutes.length > 0 && status === 'upcoming' && (
-                        <p className="mt-1 text-[11px] text-fg-muted">
+                        <p className="mt-0.5 text-caption text-fg-subtle">
                           提前提醒：
                           {item.leadMinutes
                             .map((m) => (m >= 1440 ? `${Math.round(m / 1440)}天` : m >= 60 ? `${Math.round(m / 60)}小时` : `${m}分`))
@@ -313,33 +308,33 @@ export function CourseSelectionSheet({ open, items, now, onClose }: CourseSelect
                       aria-label={`切换${item.title}提醒`}
                       onClick={() => toggleMutation.mutate(item)}
                       className={`mt-0.5 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors ${
-                        item.enabled ? 'bg-accent' : 'bg-current/20'
+                        item.enabled ? 'bg-fg' : 'bg-hairline'
                       }`}
                     >
                       <span
-                        className={`block size-5 rounded-full bg-white shadow-sm transition-transform ${
+                        className={`block size-5 rounded-full bg-fg-inverse shadow-sm ring-1 ring-hairline transition-transform ${
                           item.enabled ? 'translate-x-4' : 'translate-x-0'
                         }`}
                       />
                     </button>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5 pb-2">
           {!editing && (
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-fg-muted">快速套用广工常见选课轮次</p>
+              <p className="text-callout text-fg-muted">套用广工常见选课轮次</p>
               <div className="flex flex-wrap gap-1.5">
                 {GDUT_SELECTION_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.title}
                     type="button"
                     onClick={() => applyTemplate(tpl)}
-                    className="surface-subtle surface-subtle-hover rounded-full px-2.5 py-1 text-xs font-medium"
+                    className="h-9 rounded-full bg-group px-3.5 text-caption font-medium transition-colors hover:bg-[var(--group-bg-hover)]"
                   >
                     {tpl.title}
                   </button>
@@ -360,44 +355,28 @@ export function CourseSelectionSheet({ open, items, now, onClose }: CourseSelect
 
           <div className="flex flex-wrap gap-1.5">
             {SELECTION_KINDS.map((k) => (
-              <Chip key={k} active={kind === k} onClick={() => setKind(k)} className="text-xs">
+              <InkChip key={k} active={kind === k} onClick={() => setKind(k)}>
                 {SELECTION_KIND_LABELS[k]}
-              </Chip>
+              </InkChip>
             ))}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="开始时间">
-              <input
-                type="datetime-local"
-                className="field font-num"
-                value={startLocal}
-                onChange={(e) => setStartLocal(e.target.value)}
-                required
-              />
+              <DateTimeField value={startLocal} onChange={setStartLocal} clearable={false} required />
             </Field>
             <Field label="结束时间（选填）">
-              <input
-                type="datetime-local"
-                className="field font-num"
-                value={endLocal}
-                onChange={(e) => setEndLocal(e.target.value)}
-              />
+              <DateTimeField value={endLocal} onChange={setEndLocal} placeholder="不填则不限" />
             </Field>
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-fg-muted">开抢前自动通知（可多选）</p>
+            <p className="text-callout text-fg-muted">开抢前通知（可多选）</p>
             <div className="flex flex-wrap gap-1.5">
               {SELECTION_LEAD_OPTIONS.map((opt) => (
-                <Chip
-                  key={opt.minutes}
-                  active={leads.includes(opt.minutes)}
-                  onClick={() => toggleLead(opt.minutes)}
-                  className="text-xs"
-                >
+                <InkChip key={opt.minutes} active={leads.includes(opt.minutes)} onClick={() => toggleLead(opt.minutes)}>
                   {opt.label}
-                </Chip>
+                </InkChip>
               ))}
             </div>
           </div>

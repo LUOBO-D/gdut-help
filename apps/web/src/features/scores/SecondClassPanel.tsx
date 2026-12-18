@@ -6,13 +6,14 @@ import {
 } from '@gduthelp/shared';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
-import { ClockIcon, ExternalLinkIcon } from '../../components/icons';
+import { ROW_LIST, Section } from '../../components/ContentSheet';
+import { ExternalLinkIcon } from '../../components/icons';
 import { CardSkeleton } from '../../components/Skeleton';
 import { openOfficialWebPage } from '../../lib/jw';
 import { isNative } from '../../lib/platform';
 import { formatRelativeSyncTime } from '../../lib/scores-sync';
 import { GDUT_WECOM_GUIDE_URL, GDUT_XSGL_STUDENT_URL } from '../../lib/second-class';
+import { COL_LEFT, COL_RIGHT, Dot, InkChip, Meter, Notice, TextAction, TWO_COL } from './score-ui';
 import type { SecondClassDraft } from './SecondClassEditorSheet';
 
 type Scope = 'semester' | 'year';
@@ -36,8 +37,7 @@ interface SecondClassPanelProps {
 }
 
 /**
- * 广工第二课堂时长查询面板：
- * 同时清晰呈现「当前学期」与「当前学年」双视角时长、六大模块分布与活动明细。
+ * 广工第二课堂时长：「当前学期」和「当前学年」两个口径并排对照，点哪个看哪个的模块分布和活动明细。
  */
 export function SecondClassPanel({
   summary,
@@ -56,229 +56,207 @@ export function SecondClassPanel({
   }
 
   if (!summary) {
-    return <GlassCard className="p-5 text-sm text-fg-muted">正在加载第二课堂数据…</GlassCard>;
+    return <p className="py-2 text-callout text-fg-muted">正在加载第二课堂数据…</p>;
   }
 
   const sem = summary.currentSemester;
   const yr = summary.currentAcademicYear;
   const active = scope === 'semester' ? sem : yr;
+  const scopeName = scope === 'semester' ? '当前学期' : '当前学年';
 
   return (
-    <div className="space-y-4">
-      {/* 双维度核心卡：当前学期 vs 当前学年 一眼对照，点哪张看哪张明细 */}
-      <GlassCard className="space-y-4 p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold">第二课堂时长查询</h2>
-            <p className="mt-0.5 text-[11px] text-fg-muted">
-              点选切换「当前学期」与「当前学年」统计口径
-            </p>
-          </div>
-          <span className="text-[11px] text-fg-muted">{formatRelativeSyncTime(summary.syncedAt)}</span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {(
-            [
-              { key: 'semester', badge: '当前学期', title: summary.semesterName, stats: sem },
-              { key: 'year', badge: '当前学年', title: `${summary.academicYear} 学年`, stats: yr },
-            ] as const
-          ).map(({ key, badge, title, stats }) => {
-            const selected = scope === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setScope(key)}
-                className={`rounded-2xl p-3.5 text-left transition-all ${
-                  selected
-                    ? 'bg-accent/14 ring-2 ring-accent'
-                    : 'surface-subtle surface-subtle-hover opacity-85'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className={`text-[11px] font-semibold ${selected ? 'text-accent' : 'text-fg-muted'}`}>
-                    {badge}
+    <div className={TWO_COL}>
+      <div className={COL_LEFT}>
+        {/* 学期 / 学年 两个口径并排，点选切换下面的明细 */}
+        <Section title="第二课堂时长" meta={formatRelativeSyncTime(summary.syncedAt)}>
+          <div className="mt-1 grid grid-cols-2 gap-2" role="group" aria-label="统计口径">
+            {(
+              [
+                { key: 'semester', badge: '当前学期', title: summary.semesterName, stats: sem },
+                { key: 'year', badge: '当前学年', title: `${summary.academicYear} 学年`, stats: yr },
+              ] as const
+            ).map(({ key, badge, title, stats }) => {
+              const selected = scope === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setScope(key)}
+                  aria-pressed={selected}
+                  className={`rounded-2xl p-3.5 text-left transition-colors ${
+                    selected ? 'bg-group ring-1 ring-fg' : 'text-fg-muted hover:bg-group'
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-1 text-label">
+                    <span className={selected ? 'text-fg' : ''}>{badge}</span>
+                    <span className="num font-medium text-fg-muted">{stats.percent}%</span>
                   </span>
-                  <span className="font-num text-[11px] text-fg-muted tabular-nums">{stats.percent}%</span>
-                </div>
-                <p className="mt-1.5 font-num text-2xl font-bold tracking-tight tabular-nums">
-                  {stats.totalHours}
-                  <span className="ml-1 text-xs font-medium text-fg-muted">小时</span>
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-fg-muted">
-                  {title} · 目标 {stats.targetHours}h
-                </p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-current/10">
-                  <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${stats.percent}%` }} />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                  <span className={`num mt-1.5 block text-[40px] font-[250] leading-[44px] tracking-[-0.04em] ${selected ? 'text-fg' : ''}`}>
+                    {stats.totalHours}
+                    <span className="ml-1 text-caption font-medium tracking-normal text-fg-muted">小时</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-caption text-fg-muted">
+                    {title} · 目标 <span className="num">{stats.targetHours}h</span>
+                  </span>
+                  <Meter value={stats.percent} tone={selected ? 'ink' : 'muted'} className="mt-2.5" />
+                </button>
+              );
+            })}
+          </div>
 
-        {/* 当前视角细节指标 + 快捷操作 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-current/10 pt-3 text-xs text-fg-muted">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-muted">
             <span>
-              已认定 <strong className="font-num text-fg tabular-nums">{active.approvedHours}h</strong>
+              已认定 <span className="num font-semibold text-fg">{active.approvedHours}h</span>
             </span>
             {active.pendingHours > 0 && (
-              <span>
-                待审核 <strong className="font-num text-amber-600 dark:text-amber-400 tabular-nums">{active.pendingHours}h</strong>
+              <span className="inline-flex items-center gap-1">
+                <Dot tone="warn" />
+                待审核 <span className="num font-semibold text-fg">{active.pendingHours}h</span>
               </span>
             )}
             {active.totalCredits > 0 && (
               <span>
-                折算二课分 <strong className="font-num text-accent tabular-nums">{active.totalCredits}</strong>
+                折算二课分 <span className="num font-semibold text-fg">{active.totalCredits}</span>
               </span>
             )}
             <span>
-              {active.remainingHours > 0 ? `距目标还差 ${active.remainingHours}h` : '✓ 已达成目标'}
+              {active.remainingHours > 0 ? (
+                <>
+                  距目标还差 <span className="num">{active.remainingHours}h</span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-semibold text-fg">
+                  <Dot tone="ok" />
+                  已达成目标
+                </span>
+              )}
             </span>
-          </div>
-        </div>
+          </p>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button className="h-9 px-3.5 text-xs" onClick={onOpenImport}>
-            粘贴导入 / 调目标
-          </Button>
-          <Button variant="ghost" className="h-9 px-3.5 text-xs" onClick={() => onAdd({})}>
-            手动记一笔
-          </Button>
-          {isNative && (
-            <Button variant="ghost" className="h-9 px-3.5 text-xs" loading={syncing} onClick={onSync}>
-              同步教务创新项
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button className="h-11 px-5 text-callout" onClick={onOpenImport}>
+              粘贴导入 / 调目标
             </Button>
+            <Button variant="ghost" className="h-11 px-4 text-callout" onClick={() => onAdd({})}>
+              手动记一笔
+            </Button>
+            {isNative && (
+              <Button variant="ghost" className="h-11 px-4 text-callout" loading={syncing} onClick={onSync}>
+                同步教务创新项
+              </Button>
+            )}
+          </div>
+
+          {syncHint && (
+            <div className="mt-3">
+              <Notice>{syncHint}</Notice>
+            </div>
           )}
-        </div>
+        </Section>
 
-        {/* 广工官方第二课堂查时长指引（企业微信工作台） */}
-        <div className="surface-subtle space-y-2 rounded-2xl p-3.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-fg">广工第二课堂官方入口 · 企业微信工作台</span>
-            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">企微端授权</span>
-          </div>
-          <ol className="space-y-1 text-[11px] leading-relaxed text-fg-muted">
-            <li>1. 打开手机「企业微信」→ 进入「广东工业大学」→ 底部「工作台」→ 点开「第二课堂」查看实时时长。</li>
-            <li>2. 因企业微信工作台实行端内授权隔离，查看后可直接复制活动列表到上方「粘贴导入」或点「手动记一笔」存档对照目标。</li>
+        {/* 官方入口：企业微信工作台 */}
+        <Section title="官方查时长" meta="企业微信端内授权">
+          <ol className="space-y-1.5 text-caption text-fg-muted">
+            <li>
+              <span className="num mr-1.5 text-fg">1</span>打开「企业微信」→「广东工业大学」→ 底部「工作台」→「第二课堂」看实时时长。
+            </li>
+            <li>
+              <span className="num mr-1.5 text-fg">2</span>
+              工作台只能在企业微信里打开；看完可复制活动列表到「粘贴导入」，或「手动记一笔」存档对照目标。
+            </li>
           </ol>
-          <div className="flex flex-wrap gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => void openOfficialWebPage(GDUT_WECOM_GUIDE_URL)}
-              className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-medium text-accent transition-opacity hover:opacity-85"
-            >
-              <ExternalLinkIcon size={11} />
+          <div className="mt-3 flex flex-wrap gap-4">
+            <TextAction onClick={() => void openOfficialWebPage(GDUT_WECOM_GUIDE_URL)} className="inline-flex items-center gap-1">
+              <ExternalLinkIcon size={13} />
               企微激活攻略
-            </button>
-            <button
-              type="button"
-              onClick={() => void openOfficialWebPage(GDUT_XSGL_STUDENT_URL)}
-              className="surface-subtle surface-subtle-hover inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-fg-muted hover:text-fg"
-            >
-              <ExternalLinkIcon size={11} />
-              学工系统（劳动/综测）
-            </button>
+            </TextAction>
+            <TextAction onClick={() => void openOfficialWebPage(GDUT_XSGL_STUDENT_URL)} className="inline-flex items-center gap-1">
+              <ExternalLinkIcon size={13} />
+              学工系统（劳动 / 综测）
+            </TextAction>
           </div>
-        </div>
+        </Section>
+      </div>
 
-        {syncHint && <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">{syncHint}</p>}
-      </GlassCard>
-
-      {/* 六大第二课堂模块时长分布 */}
-      <GlassCard className="space-y-3 p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold">六大模块时长分布（{scope === 'semester' ? '当前学期' : '当前学年'}）</h3>
-          <span className="font-num text-xs text-fg-muted tabular-nums">共 {active.count} 项活动</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {active.byCategory.map((item) => (
-            <div key={item.category} className="surface-subtle rounded-2xl px-3 py-2.5">
-              <p className="text-xs text-fg-muted">{item.label}</p>
-              <div className="mt-1 flex items-baseline justify-between gap-1">
-                <span className="font-num text-base font-bold tabular-nums">{item.hours}h</span>
-                <span className="font-num text-[11px] text-fg-muted tabular-nums">{item.count} 次</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </GlassCard>
-
-      {/* 活动时长明细 */}
-      <GlassCard className="space-y-3 p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold">
-            {scope === 'semester' ? `${summary.semesterName}活动明细` : `${summary.academicYear} 学年活动明细`}
-          </h3>
-          <span className="text-[11px] text-fg-muted">点击条目可编辑</span>
-        </div>
-
-        {active.records.length === 0 ? (
-          <div className="space-y-3 py-3 text-center">
-            <p className="text-sm text-fg-muted">
-              {scope === 'semester' ? '当前学期还没有第二课堂时长记录' : '当前学年还没有第二课堂时长记录'}
-            </p>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {QUICK_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.title}
-                  type="button"
-                  onClick={() =>
-                    onAdd({
-                      presetTitle: tpl.title,
-                      presetCategory: tpl.category,
-                      presetHours: tpl.hours,
-                    })
-                  }
-                  className="surface-subtle surface-subtle-hover rounded-full px-3 py-1.5 text-xs font-medium text-accent"
-                >
-                  + {tpl.title} {tpl.hours}h
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <ul className="divide-y divide-current/8">
-            {active.records.map((rec) => (
-              <li key={rec.id}>
-                <button
-                  type="button"
-                  onClick={() => onEdit(rec)}
-                  className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-opacity hover:opacity-85"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-medium">{rec.title}</p>
-                      {rec.status === 'pending' && (
-                        <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                          待审核
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-fg-muted">
-                      <span className="text-accent">{SECOND_CLASS_CATEGORY_LABELS[rec.category]}</span>
-                      <span className="font-num tabular-nums">{rec.activityDate}</span>
-                      {scope === 'year' && <span>{rec.semesterName}</span>}
-                      {rec.organizer && <span className="truncate">{rec.organizer}</span>}
-                    </p>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <span className="inline-flex items-center gap-1 font-num text-sm font-bold text-accent tabular-nums">
-                      <ClockIcon size={12} />
-                      +{rec.hours}h
-                    </span>
-                    {rec.credits > 0 && (
-                      <p className="font-num text-[10px] text-fg-muted tabular-nums">{rec.credits} 二课分</p>
-                    )}
-                  </div>
-                </button>
+      <div className={COL_RIGHT}>
+        {/* 六大模块分布 */}
+        <Section title={`六大模块 · ${scopeName}`} meta={`${active.count} 项活动`}>
+          <ul className={`${ROW_LIST} sm:grid sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0`}>
+            {active.byCategory.map((item) => (
+              <li key={item.category} className="flex items-baseline justify-between gap-3 py-2.5 sm:border-b sm:border-hairline">
+                <span className="text-body">{item.label}</span>
+                <span className="num text-caption text-fg-muted">
+                  <span className="text-callout font-semibold text-fg">{item.hours}h</span> · {item.count} 次
+                </span>
               </li>
             ))}
           </ul>
-        )}
-      </GlassCard>
+        </Section>
+
+        {/* 活动明细 */}
+        <Section
+          title={scope === 'semester' ? `${summary.semesterName}活动` : `${summary.academicYear} 学年活动`}
+          action={active.records.length ? <span className="text-caption text-fg-subtle">点一条可编辑</span> : undefined}
+        >
+          {active.records.length === 0 ? (
+            <div className="py-1">
+              <p className="text-callout text-fg-muted">{scopeName}还没有记录。选一个常见活动快速记一笔：</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {QUICK_TEMPLATES.map((tpl) => (
+                  <InkChip
+                    key={tpl.title}
+                    active={false}
+                    onClick={() =>
+                      onAdd({
+                        presetTitle: tpl.title,
+                        presetCategory: tpl.category,
+                        presetHours: tpl.hours,
+                      })
+                    }
+                  >
+                    {tpl.title}
+                    <span className="num ml-1">{tpl.hours}h</span>
+                  </InkChip>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <ul className={ROW_LIST}>
+              {active.records.map((rec) => (
+                <li key={rec.id}>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(rec)}
+                    className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left transition-colors active:bg-group"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2">
+                        <span className="truncate text-body">{rec.title}</span>
+                        {rec.status === 'pending' && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-muted">
+                            <Dot tone="warn" />
+                            待审核
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 truncate text-caption text-fg-muted">
+                        {SECOND_CLASS_CATEGORY_LABELS[rec.category]}
+                        <span className="num"> · {rec.activityDate}</span>
+                        {scope === 'year' && ` · ${rec.semesterName}`}
+                        {rec.organizer && ` · ${rec.organizer}`}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="num text-headline">+{rec.hours}h</p>
+                      {rec.credits > 0 && <p className="num text-micro text-fg-muted">{rec.credits} 二课分</p>}
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
     </div>
   );
 }

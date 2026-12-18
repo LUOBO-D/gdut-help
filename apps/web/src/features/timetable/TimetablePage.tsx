@@ -1,7 +1,9 @@
 import {
   addDays,
   dateOf,
+  daysBetween,
   examStatus,
+  formatDuration,
   formatHm,
   matchCampusBuilding,
   parseDate,
@@ -11,29 +13,32 @@ import {
   weekOf,
   type ClassSession,
   type Exam,
+  type Semester,
   type TimetableData,
   type TimetableShareCreated,
 } from '@gduthelp/shared';
 import { useMutation } from '@tanstack/react-query';
 import { motion, type PanInfo } from 'motion/react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
-import { GlassCard } from '../../components/GlassCard';
-import { ChevronLeftIcon, ChevronRightIcon, NavigationIcon, PinIcon, PlusIcon } from '../../components/icons';
-import { PageHeader } from '../../components/PageHeader';
+import { ContentSheet, Section } from '../../components/ContentSheet';
+import { ChevronLeftIcon, ChevronRightIcon, DownloadCloudIcon, NavigationIcon, PlusIcon } from '../../components/icons';
+import { HeaderButton, PageHeader } from '../../components/PageHeader';
 import { Sheet } from '../../components/Sheet';
 import { CardSkeleton } from '../../components/Skeleton';
+import { Segmented, TextTabs, type TabItem } from '../../components/TextTabs';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { useExams, useTimetable } from '../../lib/queries';
 import { toast } from '../../lib/toast-store';
 import { useNow } from '../../lib/use-now';
-import { pressable, spring } from '../../motion/presets';
+import { spring } from '../../motion/presets';
 import type { ScoresSubTab } from '../scores/ScoresContent';
 import { CourseEditor, type CourseDraft } from './CourseEditor';
 import { ExamEditorSheet, type ExamDraft } from './ExamEditorSheet';
 import { ExamPanel } from './ExamPanel';
+import { ShareIcon } from './icons';
 import { WEEKDAY_LABEL } from './weekday';
 import { WeekGrid } from './WeekGrid';
 
@@ -49,6 +54,10 @@ type TimetableMode = 'day' | 'week';
 
 const MODE_KEY = 'gduthelp-timetable-view';
 const EMPTY_EXAMS: Exam[] = [];
+const MODE_ITEMS: TabItem<TimetableMode>[] = [
+  { id: 'day', label: '按天' },
+  { id: 'week', label: '整周' },
+];
 
 function parseStudyTab(params: URLSearchParams): StudyTab | null {
   const tab = params.get('tab');
@@ -74,9 +83,32 @@ function readSavedMode(): TimetableMode {
   }
 }
 
+/** 学期已经过去的比例（0–100），没开学 / 已结束时返回 null */
+function semesterPercent(semester: Semester, todayStr: string): number | null {
+  const passed = daysBetween(semester.startDate, todayStr) + 1;
+  const total = semester.totalWeeks * 7;
+  if (passed < 1 || passed > total) return null;
+  return Math.round((passed / total) * 100);
+}
+
+/** 两节课之间空出 40 分钟以上，就在中间写一行「午休 2 小时 40 分」（同今天页的 TodayClasses） */
+function gapLabel(prevEnd: Date, nextStart: Date): string | null {
+  const mins = (nextStart.getTime() - prevEnd.getTime()) / 60_000;
+  if (mins < 40) return null;
+  const h = prevEnd.getHours() + prevEnd.getMinutes() / 60;
+  const name = h >= 11 && h < 13.5 ? '午休' : h >= 16.5 && h < 18.75 ? '晚饭' : '空档';
+  return `${name} ${formatDuration(mins)}`;
+}
+
+const SHEET_FALLBACK = (
+  <ContentSheet>
+    <CardSkeleton rows={4} />
+  </ContentSheet>
+);
+
 /**
- * 统一「学业」中心：把 课表 · 考试 · 成绩（绩点+体测）· 校历 收拢为顶部 4 段切换，
- * 减少底部主导航栏数量，让所有学习相关操作集中在同一入口下完成。
+ * 统一「学业」中心：课表 · 考试 · 成绩 · 选课 · 校历 收拢为一级分页。
+ * 天空上写页头、分页和每页的主角信息（周次、日期条、倒计时），其余内容放进唯一的一张 ContentSheet。
  */
 export function TimetablePage() {
   const { data, isPending } = useTimetable();
@@ -183,174 +215,147 @@ export function TimetablePage() {
     if (next === currentWeek) setWeekday(null);
   };
 
-  const subtitle =
-    activeTab === 'timetable'
-      ? semester
-        ? `${semester.name} · ${currentWeek ? `本周第 ${currentWeek} 周` : todayStr < semester.startDate ? '还没开学' : '学期已结束'}`
-        : isPending
-          ? '正在同步课表…'
-          : '课表与学期安排'
-      : activeTab === 'exam'
-        ? upcomingExamCount > 0
-          ? `待考 ${upcomingExamCount} 场 · 点击考场可一键 3D 导航`
-          : '考试日程与考场 3D 导航'
-        : activeTab === 'scores'
-          ? '绩点 · 学分 · 体测 · 四六级'
-          : activeTab === 'reviews'
-            ? '选课时间提醒 · 公选与体育评价共享库'
-            : '广工教学日历 · 周次进度与放假倒计时';
+  const tabs: TabItem<StudyTab>[] = [
+    { id: 'timetable', label: '课表' },
+    { id: 'exam', label: '考试', badge: upcomingExamCount },
+    { id: 'scores', label: '成绩' },
+    { id: 'reviews', label: '选课' },
+    { id: 'calendar', label: '校历' },
+  ];
 
   const headerAction =
     activeTab === 'timetable' && semester ? (
-      <div className="flex gap-1.5">
+      <>
         {data!.courses.length > 0 && (
-          <Button variant="ghost" className="h-9 px-2.5 text-xs" loading={shareMutation.isPending} onClick={() => shareMutation.mutate()}>
-            分享
-          </Button>
+          <HeaderButton
+            label={shareMutation.isPending ? '正在生成分享码' : '分享课表'}
+            disabled={shareMutation.isPending}
+            onClick={() => shareMutation.mutate()}
+            className={shareMutation.isPending ? 'opacity-50' : ''}
+          >
+            <ShareIcon size={22} />
+          </HeaderButton>
         )}
-        <Button variant="ghost" className="h-9 px-2.5 text-xs" onClick={openImport}>
-          导入
-        </Button>
-        <Button className="h-9 gap-1 px-3 text-xs" onClick={() => setDraft(activeMode === 'day' ? { weekday: selectedWeekday } : {})}>
-          <PlusIcon size={15} />
-          添加
-        </Button>
-      </div>
+        <HeaderButton label="导入课表" onClick={openImport}>
+          <DownloadCloudIcon size={22} />
+        </HeaderButton>
+        <HeaderButton
+          label="添加课程"
+          tone="accent"
+          onClick={() => setDraft(activeMode === 'day' ? { weekday: selectedWeekday } : {})}
+        >
+          <PlusIcon size={24} />
+        </HeaderButton>
+      </>
     ) : activeTab === 'exam' ? (
-      <div className="flex gap-1.5">
-        <Button variant="ghost" className="h-9 px-2.5 text-xs" onClick={openExamImport}>
-          同步
-        </Button>
-        <Button className="h-9 gap-1 px-3 text-xs" onClick={() => setExamDraft({})}>
-          <PlusIcon size={15} />
-          添加
-        </Button>
-      </div>
+      <>
+        <HeaderButton label="同步考试安排" onClick={openExamImport}>
+          <DownloadCloudIcon size={22} />
+        </HeaderButton>
+        <HeaderButton label="添加考试" tone="accent" onClick={() => setExamDraft({})}>
+          <PlusIcon size={24} />
+        </HeaderButton>
+      </>
     ) : undefined;
 
-  return (
-    <>
-      <PageHeader title="学业" subtitle={subtitle} action={headerAction} />
+  const eyebrow = semester?.name ?? (isPending ? '正在同步课表…' : '课表与学期安排');
 
-      {/* 顶部统一四段切换：课表 · 考试 · 成绩 · 校历 */}
-      <StudyTabBar value={activeTab} onChange={switchStudyTab} examCount={upcomingExamCount} />
+  return (
+    <div>
+      <PageHeader eyebrow={eyebrow} title="学业" action={headerAction} />
+      <TextTabs
+        items={tabs}
+        value={activeTab}
+        onChange={switchStudyTab}
+        layoutId="study-tab"
+        label="学业板块"
+        className="mt-5"
+      />
 
       {activeTab === 'timetable' ? (
         isPending && !data ? (
-          <CardSkeleton rows={4} />
+          SHEET_FALLBACK
         ) : !semester ? (
-          <GlassCard className="p-5 text-[15px]">
-            {user?.role === 'admin' ? (
-              <>
-                还没有设置当前学期。请先到{' '}
-                <Link to="/me" className="text-accent underline">
-                  我的 → 学期设置
-                </Link>{' '}
-                填写开学日期和总周数。
-              </>
-            ) : (
-              '正在初始化当前学期，稍候刷新即可导入或添加课程。'
-            )}
-          </GlassCard>
+          <ContentSheet>
+            <p className="py-8 text-center text-body text-fg-muted">
+              {user?.role === 'admin' ? (
+                <>
+                  还没有设置当前学期。请先到{' '}
+                  <Link to="/me" className="font-medium text-accent">
+                    我的 → 学期设置
+                  </Link>{' '}
+                  填写开学日期和总周数。
+                </>
+              ) : (
+                '正在初始化当前学期，稍候刷新即可导入或添加课程。'
+              )}
+            </p>
+          </ContentSheet>
         ) : (
-          <>
-            {/* 课表专属二级工具条：按天 / 整周 + 周次切换 */}
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="glass-thin inline-flex rounded-full p-0.5 text-xs" role="tablist" aria-label="课表显示模式">
-                {(
-                  [
-                    ['day', '按天'],
-                    ['week', '整周'],
-                  ] as const
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeMode === m}
-                    className="relative rounded-full px-3 py-1.5"
-                    onClick={() => switchMode(m)}
-                  >
-                    {activeMode === m && (
-                      <motion.span
-                        layoutId="timetable-mode"
-                        className="absolute inset-0 rounded-full bg-white/35 shadow-sm"
-                        transition={spring.snappy}
-                      />
-                    )}
-                    <span className={`relative ${activeMode === m ? 'font-semibold' : 'text-fg-muted'}`}>{label}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="glass-thin grid size-8 place-items-center rounded-full!"
-                  aria-label="上一周"
-                  disabled={shown <= 1}
-                  onClick={() => goWeek(shown - 1)}
-                >
-                  <ChevronLeftIcon size={16} />
-                </button>
-                <div className="min-w-[4.25rem] text-center">
-                  <p className="text-xs font-semibold">第 {shown} 周</p>
-                  {currentWeek !== null && shown !== currentWeek && (
-                    <button type="button" className="text-[11px] text-accent" onClick={() => goWeek(currentWeek)}>
-                      回到本周
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="glass-thin grid size-8 place-items-center rounded-full!"
-                  aria-label="下一周"
-                  disabled={shown >= semester.totalWeeks}
-                  onClick={() => goWeek(shown + 1)}
-                >
-                  <ChevronRightIcon size={16} />
-                </button>
-              </div>
-            </div>
-
-            {activeMode === 'day' ? (
-              <>
-                <WeekStrip
-                  data={data!}
-                  campusId={user?.campusId}
-                  week={shown}
-                  selected={selectedWeekday}
-                  todayStr={todayStr}
-                  onSelect={setWeekday}
-                  onSwipe={(dir) => goWeek(shown + dir)}
-                />
-                <DayList
-                  key={selectedDate}
-                  sessions={sessionsOn(data!, selectedDate, user?.campusId)}
-                  date={selectedDate}
-                  todayStr={todayStr}
-                  now={now}
-                  onOpen={(id) => {
-                    const course = data!.courses.find((c) => c.id === id);
-                    if (course) setDraft({ course });
-                  }}
-                />
-              </>
-            ) : (
-              <WeekGrid
-                semester={semester}
-                courses={data!.courses}
+          (() => {
+            const heading = (
+              <WeekHeading
                 shown={shown}
-                todayStr={todayStr}
-                periods={periods}
-                setDraft={setDraft}
+                currentWeek={currentWeek}
+                percent={semesterPercent(semester, todayStr)}
+                totalWeeks={semester.totalWeeks}
+                mode={activeMode}
+                onMode={switchMode}
+                onWeek={goWeek}
               />
-            )}
-
-            {data!.courses.length === 0 && (
-              <p className="mt-3 text-center text-sm text-fg-muted">点右上角「添加」录入第一门课，或者「导入」教务系统的课表</p>
-            )}
-          </>
+            );
+            const emptyHint =
+              data!.courses.length === 0 ? (
+                <p className="mt-6 text-center text-caption text-fg-muted">
+                  点右上角「添加」录入第一门课，或者「导入」教务系统的课表
+                </p>
+              ) : null;
+            return activeMode === 'day' ? (
+              <div className="xl:grid xl:grid-cols-12 xl:items-start xl:gap-10">
+                <div className="mt-6 xl:sticky xl:top-6 xl:col-span-5">
+                  {heading}
+                  <WeekStrip
+                    data={data!}
+                    campusId={user?.campusId}
+                    week={shown}
+                    selected={selectedWeekday}
+                    todayStr={todayStr}
+                    onSelect={setWeekday}
+                    onSwipe={(dir) => goWeek(shown + dir)}
+                  />
+                </div>
+                <ContentSheet className="xl:col-span-7">
+                  <DayList
+                    key={selectedDate}
+                    sessions={sessionsOn(data!, selectedDate, user?.campusId)}
+                    date={selectedDate}
+                    todayStr={todayStr}
+                    now={now}
+                    onOpen={(id) => {
+                      const course = data!.courses.find((c) => c.id === id);
+                      if (course) setDraft({ course });
+                    }}
+                  />
+                  {emptyHint}
+                </ContentSheet>
+              </div>
+            ) : (
+              <>
+                <div className="mt-6">{heading}</div>
+                <ContentSheet className="px-2 sm:px-3">
+                  <WeekGrid
+                    semester={semester}
+                    courses={data!.courses}
+                    shown={shown}
+                    todayStr={todayStr}
+                    periods={periods}
+                    setDraft={setDraft}
+                  />
+                  {emptyHint}
+                </ContentSheet>
+              </>
+            );
+          })()
         )
       ) : activeTab === 'exam' ? (
         <ExamPanel
@@ -362,15 +367,23 @@ export function TimetablePage() {
           onEdit={(exam) => setExamDraft({ exam })}
         />
       ) : activeTab === 'scores' ? (
-        <Suspense fallback={<CardSkeleton rows={4} />}>
-          <ScoresContent requestedSub={requestedScoreSub} onSubChange={clearScoreSubParam} />
-        </Suspense>
+        <ContentSheet>
+          <Suspense fallback={<CardSkeleton rows={4} />}>
+            <div className="space-y-7">
+              <ScoresContent requestedSub={requestedScoreSub} onSubChange={clearScoreSubParam} />
+            </div>
+          </Suspense>
+        </ContentSheet>
       ) : activeTab === 'reviews' ? (
-        <Suspense fallback={<CardSkeleton rows={4} />}>
-          <CourseReviewPanel />
-        </Suspense>
+        <ContentSheet>
+          <Suspense fallback={<CardSkeleton rows={4} />}>
+            <div className="space-y-7">
+              <CourseReviewPanel />
+            </div>
+          </Suspense>
+        </ContentSheet>
       ) : (
-        <Suspense fallback={<CardSkeleton rows={4} />}>
+        <Suspense fallback={SHEET_FALLBACK}>
           <CalendarPanel now={now} />
         </Suspense>
       )}
@@ -379,15 +392,13 @@ export function TimetablePage() {
       <ExamEditorSheet draft={examDraft} onClose={() => setExamDraft(null)} />
       <Sheet open={Boolean(shareInfo)} onClose={() => setShareInfo(null)} title="分享本学期课表">
         {shareInfo && (
-          <div className="space-y-4 pb-2 text-center">
-            <p className="text-sm text-fg-muted">
-              把下面 6 位分享码发给同班或室友，在「学业 → 导入」里输入即可 10 秒复制这 {shareInfo.courseCount} 门课（不含你的个人信息）。
+          <div className="space-y-5 pb-2 text-center">
+            <p className="text-callout text-fg-muted">
+              把 6 位分享码发给同班或室友，在「学业 → 导入」里输入，就能复制这 {shareInfo.courseCount} 门课（不含你的个人信息）。
             </p>
-            <div className="surface-subtle rounded-3xl py-5">
-              <p className="font-num text-3xl font-bold tracking-[0.28em] text-accent tabular-nums">{shareInfo.code}</p>
-              <p className="mt-2 text-xs text-fg-muted">
-                {shareInfo.semesterName} · 7 天内有效
-              </p>
+            <div className="rounded-3xl bg-group py-6">
+              <p className="num text-[34px] font-semibold leading-10 tracking-[0.28em]">{shareInfo.code}</p>
+              <p className="mt-2 text-caption text-fg-muted">{shareInfo.semesterName} · 7 天内有效</p>
             </div>
             <div className="flex gap-2">
               <Button className="flex-1" onClick={() => void copyShareCode()}>
@@ -410,66 +421,72 @@ export function TimetablePage() {
           <ExamImportSheet open={examImporting} onClose={() => setExamImporting(false)} exams={exams} />
         </Suspense>
       )}
-    </>
-  );
-}
-
-function StudyTabBar({
-  value,
-  onChange,
-  examCount,
-}: {
-  value: StudyTab;
-  onChange: (v: StudyTab) => void;
-  examCount: number;
-}) {
-  const tabs: { id: StudyTab; label: string }[] = [
-    { id: 'timetable', label: '课表' },
-    { id: 'exam', label: '考试' },
-    { id: 'scores', label: '成绩' },
-    { id: 'reviews', label: '选课' },
-    { id: 'calendar', label: '校历' },
-  ];
-  return (
-    <div className="glass-thin mb-4 grid grid-cols-5 rounded-full p-1" role="tablist" aria-label="学业板块">
-      {tabs.map((item) => {
-        const active = value === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(item.id)}
-            className={`relative flex items-center justify-center gap-0.5 rounded-full py-2 text-[13px] transition-colors sm:text-sm ${
-              active ? 'font-semibold text-accent-fg' : 'text-fg-muted'
-            }`}
-          >
-            {active && (
-              <motion.span
-                layoutId="study-tab-pill"
-                className="absolute inset-0 rounded-full bg-accent shadow-sm"
-                transition={spring.snappy}
-              />
-            )}
-            <span className="relative">{item.label}</span>
-            {item.id === 'exam' && examCount > 0 && (
-              <span
-                className={`relative rounded-full px-1.5 py-0.2 font-num text-[10px] font-semibold tabular-nums ${
-                  active ? 'bg-white/25 text-accent-fg' : 'bg-accent/15 text-accent'
-                }`}
-              >
-                {examCount}
-              </span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 }
 
-/** 一周七天的日期条。有课的日子下面有小圆点；左右滑动切换周 */
+/** 天空上的一行：「第 16 周 · 已过 77%」+ 按天/整周 + 前后周 */
+function WeekHeading({
+  shown,
+  currentWeek,
+  percent,
+  totalWeeks,
+  mode,
+  onMode,
+  onWeek,
+}: {
+  shown: number;
+  currentWeek: number | null;
+  percent: number | null;
+  totalWeeks: number;
+  mode: TimetableMode;
+  onMode: (m: TimetableMode) => void;
+  onWeek: (w: number) => void;
+}) {
+  const isCurrent = currentWeek !== null && shown === currentWeek;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <p className="flex min-w-0 items-baseline gap-1 whitespace-nowrap text-headline">
+        第<span className="num text-[38px] font-[250] leading-[38px] tracking-[-0.05em]">{shown}</span>周
+        <span className="ml-1 text-callout font-normal text-fg-muted">
+          {currentWeek !== null && !isCurrent ? (
+            <button type="button" className="font-medium text-accent" onClick={() => onWeek(currentWeek)}>
+              回到本周
+            </button>
+          ) : percent !== null ? (
+            <>
+              · 已过 <span className="num">{percent}%</span>
+            </>
+          ) : (
+            <span className="num">· 共 {totalWeeks} 周</span>
+          )}
+        </span>
+      </p>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <Segmented items={MODE_ITEMS} value={mode} onChange={onMode} layoutId="timetable-mode" label="课表显示模式" />
+        <span className="mx-0.5 h-5 w-px bg-hairline" aria-hidden />
+        <HeaderButton
+          label="上一周"
+          disabled={shown <= 1}
+          onClick={() => onWeek(shown - 1)}
+          className="size-9! disabled:opacity-35"
+        >
+          <ChevronLeftIcon size={18} />
+        </HeaderButton>
+        <HeaderButton
+          label="下一周"
+          disabled={shown >= totalWeeks}
+          onClick={() => onWeek(shown + 1)}
+          className="-mr-2 size-9! disabled:opacity-35"
+        >
+          <ChevronRightIcon size={18} />
+        </HeaderButton>
+      </div>
+    </div>
+  );
+}
+
+/** 一周七天的日期条：选中的一天是墨色圆，有课的日子下面一个小点，周末淡一点；左右滑动切换周 */
 function WeekStrip({
   data,
   campusId,
@@ -509,40 +526,58 @@ function WeekStrip({
     if (Math.abs(info.offset.x) > 60 && Math.abs(info.offset.x) > Math.abs(info.offset.y)) onSwipe(info.offset.x < 0 ? 1 : -1);
   };
   return (
-    <GlassCard className="mb-4 overflow-hidden p-2">
-      <motion.div
-        key={week}
-        className="grid touch-pan-y grid-cols-7"
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.25}
-        onDragEnd={onDragEnd}
-      >
-        {days.map(({ label, wd, date, month, day, hasClass }) => {
-          const active = wd === selected;
-          const isToday = date === todayStr;
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => onSelect(wd)}
-              className="relative flex flex-col items-center gap-0.5 rounded-2xl py-2"
-              aria-pressed={active}
-              aria-label={`周${label} ${month}月${day}日${hasClass ? '，有课' : ''}`}
+    <motion.div
+      key={week}
+      className="-mx-2 mt-3 grid touch-pan-y grid-cols-7"
+      drag="x"
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={0.25}
+      onDragEnd={onDragEnd}
+    >
+      {days.map(({ label, wd, date, month, day, hasClass }) => {
+        const active = wd === selected;
+        const isToday = date === todayStr;
+        const weekend = wd >= 6;
+        return (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onSelect(wd)}
+            className="flex flex-col items-center gap-1 py-1"
+            aria-pressed={active}
+            aria-label={`周${label} ${month}月${day}日${isToday ? '，今天' : ''}${hasClass ? '，有课' : ''}`}
+          >
+            <span
+              className={`text-caption ${active || isToday ? 'font-semibold text-fg' : weekend ? 'text-fg-subtle' : 'text-fg-muted'}`}
             >
-              {active && <motion.span layoutId="timetable-day" className="absolute inset-0 rounded-2xl bg-accent shadow-[0_6px_18px_-6px_var(--accent)]" transition={spring.snappy} />}
-              <span className={`relative text-xs ${active ? 'text-accent-fg' : isToday ? 'font-semibold text-accent' : 'text-fg-muted'}`}>{label}</span>
-              <span className={`relative text-lg font-semibold tabular-nums ${active ? 'text-accent-fg' : isToday ? 'text-accent' : ''}`}>{day}</span>
-              <span className={`relative size-1.5 rounded-full ${hasClass ? (active ? 'bg-accent-fg' : 'bg-accent') : 'bg-transparent'}`} aria-hidden />
-            </button>
-          );
-        })}
-      </motion.div>
-    </GlassCard>
+              {label}
+            </span>
+            <span className="relative grid size-10 place-items-center">
+              {active && (
+                <motion.span
+                  layoutId="timetable-day"
+                  className="absolute inset-0 rounded-full bg-fg"
+                  transition={spring.snappy}
+                />
+              )}
+              {!active && isToday && <span className="absolute inset-0 rounded-full ring-[1.5px] ring-fg/60" />}
+              <span
+                className={`num relative text-[19px] font-medium ${
+                  active ? 'text-fg-inverse' : weekend ? 'text-fg-muted' : 'text-fg'
+                }`}
+              >
+                {day}
+              </span>
+            </span>
+            <span className={`size-1 rounded-full ${hasClass ? 'bg-fg/45' : 'bg-transparent'}`} aria-hidden />
+          </button>
+        );
+      })}
+    </motion.div>
   );
 }
 
-/** 选中那天的课，按时间排列。正在上的课高亮，上完的变淡 */
+/** 选中那天的课：细线行，正在上的那节突出并带进度，空出 40 分钟以上写一行空档 */
 function DayList({
   sessions,
   date,
@@ -559,70 +594,98 @@ function DayList({
   const navigate = useNavigate();
   const d = parseDate(date);
   const label = date === todayStr ? '今天' : date === addDays(todayStr, 1) ? '明天' : `周${WEEKDAY_LABEL[d.weekday - 1]}`;
+  const first = sessions[0];
+  const last = sessions[sessions.length - 1];
   return (
-    <section>
-      <h2 className="mb-2 px-1 text-sm text-fg-muted">
-        {d.month}月{d.day}日 · {label} · {sessions.length ? `${sessions.length} 节课` : '没有课'}
-      </h2>
+    <Section
+      title={`${label} · ${d.month}月${d.day}日`}
+      meta={sessions.length ? `${sessions.length} 节课` : null}
+      action={
+        first && last ? (
+          <span className="num pr-1.5 text-caption text-fg-subtle">
+            {formatHm(first.start)} – {formatHm(last.end)}
+          </span>
+        ) : undefined
+      }
+    >
       {sessions.length === 0 ? (
-        <GlassCard className="p-6 text-center text-sm text-fg-muted">这天没有课，好好休息</GlassCard>
+        <p className="py-12 text-center text-callout text-fg-muted">这天没有课，好好休息</p>
       ) : (
-        <ul className="space-y-2.5">
-          {sessions.map((s) => {
+        <motion.ul initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut' }}>
+          {sessions.map((s, i) => {
             const start = new Date(s.start);
             const end = new Date(s.end);
             const ongoing = now >= start && now < end;
             const done = now >= end;
+            const prev = i > 0 ? sessions[i - 1]! : null;
+            const prevOngoing = prev ? now >= new Date(prev.start) && now < new Date(prev.end) : false;
+            const gap = prev ? gapLabel(new Date(prev.end), start) : null;
+            const line = i > 0 && !gap && !ongoing && !prevOngoing;
             const mapped = s.location ? matchCampusBuilding(s.location) : null;
+            const leftMin = Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 60_000));
+            const progress = ongoing ? (now.getTime() - start.getTime()) / (end.getTime() - start.getTime()) : 0;
             return (
-              <li key={`${s.courseId}-${s.periodStart}`} className={done ? 'opacity-55' : undefined}>
-                <div className={`glass flex w-full items-center gap-2 rounded-3xl p-4 ${ongoing ? 'ring-2 ring-accent' : ''}`}>
-                  <motion.button
+              <Fragment key={`${s.courseId}-${s.periodStart}`}>
+                {gap && (
+                  <li className="flex h-8 items-center gap-3 text-micro text-fg-subtle" aria-label={gap}>
+                    <span className="h-px flex-1 bg-hairline" />
+                    <span className="num">{gap}</span>
+                    <span className="h-px flex-1 bg-hairline" />
+                  </li>
+                )}
+                <li
+                  className={`relative flex items-center gap-2 ${line ? 'border-t border-hairline' : ''} ${
+                    ongoing ? '-mx-3 overflow-hidden rounded-2xl bg-group px-3' : ''
+                  } ${done ? 'opacity-55' : ''}`}
+                >
+                  <button
                     type="button"
-                    {...pressable}
                     onClick={() => onOpen(s.courseId)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3.5 py-3 text-left transition-opacity active:opacity-70"
                   >
-                    <div className="w-12 shrink-0 text-right tabular-nums">
-                      <p className="text-[17px] font-semibold leading-tight">{formatHm(start)}</p>
-                      <p className="text-xs text-fg-muted">{formatHm(end)}</p>
-                    </div>
-                    <span className="h-11 w-1 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[16px] font-semibold">{s.name}</p>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-sm text-fg-muted">
-                        {s.location && (
-                          <>
-                            <PinIcon size={14} className="shrink-0" />
-                            <span className="truncate">{s.location}</span>
-                            <span aria-hidden>·</span>
-                          </>
-                        )}
-                        <span className="shrink-0">
-                          第 {s.periodStart}
-                          {s.periodEnd > s.periodStart ? `-${s.periodEnd}` : ''} 节
+                    <span className="num w-12 shrink-0">
+                      <span className="block text-[16px] font-semibold leading-5">{formatHm(start)}</span>
+                      <span className="block text-[12px] leading-4 text-fg-subtle">{formatHm(end)}</span>
+                    </span>
+                    <span className="w-[3px] shrink-0 self-stretch rounded-full" style={{ background: s.color }} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-[16px] font-semibold leading-[22px]">{s.name}</span>
+                      <span className="block text-caption text-fg-muted">
+                        {s.location ? `${s.location} · ` : ''}第 {s.periodStart}
+                        {s.periodEnd > s.periodStart ? `–${s.periodEnd}` : ''} 节
+                      </span>
+                      {ongoing && (
+                        <span className="mt-0.5 block text-caption font-semibold text-accent">
+                          进行中 · 还剩 <span className="num">{leftMin}</span> 分钟
                         </span>
-                      </p>
-                    </div>
-                  </motion.button>
-                  {ongoing && <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">上课中</span>}
+                      )}
+                    </span>
+                  </button>
                   {mapped && s.location && (
                     <button
                       type="button"
                       onClick={() => void navigate(`/map?q=${encodeURIComponent(s.location!)}`)}
                       title={`在 3D 校园地图中导航到 ${mapped.name}`}
                       aria-label={`导航到 ${s.location}`}
-                      className="surface-subtle surface-subtle-hover grid size-9 shrink-0 place-items-center rounded-full text-accent"
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-fg-muted transition-colors hover:bg-group hover:text-fg"
                     >
                       <NavigationIcon size={16} />
                     </button>
                   )}
-                </div>
-              </li>
+                  {ongoing && (
+                    <span className="absolute inset-x-3 bottom-0 h-[3px] overflow-hidden rounded-full bg-hairline" aria-hidden>
+                      <span
+                        className="block h-full origin-left rounded-full bg-accent"
+                        style={{ transform: `scaleX(${progress})` }}
+                      />
+                    </span>
+                  )}
+                </li>
+              </Fragment>
             );
           })}
-        </ul>
+        </motion.ul>
       )}
-    </section>
+    </Section>
   );
 }
