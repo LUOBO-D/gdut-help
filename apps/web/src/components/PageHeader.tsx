@@ -12,13 +12,15 @@ interface PageHeaderProps {
   action?: ReactNode;
   /** 子页面的返回链接，如 { to: '/', label: '今天' } */
   back?: { to: string; label: string };
+  /** 放在大标题右边的小控件（如小游戏的「排位赛 / 每日挑战」），标题要短 */
+  titleAside?: ReactNode;
 }
 
 /**
  * 页头：写在天空上。上面一行小字 + 右上角图标按钮，下面一个大标题。
  * 字号阶梯见 index.css 的 @theme（text-display / text-label …）。
  */
-export function PageHeader({ title, eyebrow, subtitle, action, back }: PageHeaderProps) {
+export function PageHeader({ title, eyebrow, subtitle, action, back, titleAside }: PageHeaderProps) {
   return (
     <header className="pt-1">
       <div className="flex min-h-10 items-center justify-between gap-3">
@@ -37,7 +39,14 @@ export function PageHeader({ title, eyebrow, subtitle, action, back }: PageHeade
         </div>
         {action && <div className="-mr-2 flex shrink-0 items-center gap-0.5">{action}</div>}
       </div>
-      <h1 className="mt-1 text-display text-balance">{title}</h1>
+      {titleAside ? (
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <h1 className="min-w-0 text-display text-balance">{title}</h1>
+          <div className="shrink-0">{titleAside}</div>
+        </div>
+      ) : (
+        <h1 className="mt-1 text-display text-balance">{title}</h1>
+      )}
       {back && eyebrow && <p className="mt-1 text-label text-fg-muted">{eyebrow}</p>}
       {subtitle && <p className="mt-1.5 line-clamp-2 max-w-prose text-caption text-fg-muted">{subtitle}</p>}
     </header>

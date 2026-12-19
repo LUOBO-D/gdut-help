@@ -7,14 +7,39 @@ import { Segmented } from '../../components/TextTabs';
 import { LeaderboardSheet } from './LeaderboardSheet';
 import { challengeRankText, formatGameValue, periodWord, type SubmitState } from './session';
 
-/** 游戏页页头：左上角返回「校园」，标题是游戏名，右上角排行榜 */
-export function GamePageHeader({ game, title, subtitle }: { game: BoardGameId; title: string; subtitle?: ReactNode }) {
+/**
+ * 游戏页页头：左上角返回「校园」，标题是游戏名，右上角排行榜。
+ * 有两种玩法的游戏（扫雷、数独）把「排位赛 / 每日挑战」放在标题右边，省出一行，整块棋盘一屏放得下。
+ */
+export function GamePageHeader({
+  game,
+  title,
+  subtitle,
+  modeSwitch,
+}: {
+  game: BoardGameId;
+  title: string;
+  subtitle?: ReactNode;
+  modeSwitch?: { mode: PlayMode; onChange: (mode: PlayMode) => void; id: string };
+}) {
   return (
     <PageHeader
       back={{ to: '/campus?tab=games', label: '校园' }}
       title={title}
       subtitle={subtitle}
       action={<GameHeaderActions game={game} />}
+      titleAside={
+        modeSwitch && (
+          <Segmented
+            items={MODE_ITEMS}
+            value={modeSwitch.mode}
+            onChange={modeSwitch.onChange}
+            layoutId={`${modeSwitch.id}-mode`}
+            label="玩法"
+            onSky
+          />
+        )
+      }
     />
   );
 }
@@ -60,8 +85,8 @@ export function GameModeSwitch({ mode, onChange, id }: { mode: PlayMode; onChang
  */
 export function GameStage({ stats, aside, children }: { stats?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
-    <ContentSheet className="mt-5">
-      <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 content-start gap-4 xl:max-w-none xl:grid-cols-[minmax(0,440px)_minmax(0,240px)] xl:justify-center xl:gap-x-12 xl:gap-y-6">
+    <ContentSheet dense>
+      <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 content-start gap-3 xl:max-w-none xl:grid-cols-[minmax(0,440px)_minmax(0,240px)] xl:justify-center xl:gap-x-12 xl:gap-y-6">
         {stats && <div className="xl:col-start-2 xl:row-start-1">{stats}</div>}
         <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-span-2 xl:row-start-1">{children}</div>
         {aside && <div className="xl:col-start-2 xl:row-start-2 xl:self-start">{aside}</div>}

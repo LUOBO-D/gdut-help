@@ -87,7 +87,8 @@ export function WeekGrid({
                 style={{
                   top: (slot.periodStart - 1) * ROW + 2,
                   height: (slot.periodEnd - slot.periodStart + 1) * ROW - 4,
-                  background: `color-mix(in srgb, ${course.color} 20%, transparent)`,
+                  // 混色比例白天 20%、夜里 28%（--course-tint，见 index.css），夜里色块才不会发闷
+                  background: `color-mix(in srgb, ${course.color} var(--course-tint, 20%), transparent)`,
                   borderLeftColor: course.color,
                 }}
               >

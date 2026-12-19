@@ -87,11 +87,9 @@ export function GdutAuthCard() {
       title="广工统一认证"
       description={
         <>
-          本机直连教务同步课表、考试、绩点、学分与空教室；密码和学校 Cookie 不上传
+          直连教务，同步课表、考试、成绩和空教室；密码和 Cookie 不上传
           {times.length > 0 && <span className="num mt-0.5 block text-fg-subtle">{times.join(' · ')}</span>}
-          {!isNative && (
-            <span className="mt-0.5 block text-fg-subtle">网页端受跨域限制，请在安卓 App 里同步；网页各模块仍可粘贴 / 表格导入</span>
-          )}
+          {!isNative && <span className="mt-0.5 block text-fg-subtle">网页版请在 App 里同步，或粘贴 / 表格导入</span>}
         </>
       }
       control={

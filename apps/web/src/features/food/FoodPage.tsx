@@ -177,6 +177,28 @@ export function FoodPage() {
   const hints = [rec?.weatherSummary, rec?.scheduleHint].filter(Boolean);
   const listKey = `${meal}-${party ?? ''}-${pace ?? ''}-${excludeByMeal[meal].join(',')}`;
 
+  // 「最近吃过」：手机上排在最后；电脑上放到左栏主推下面，两栏高度差不多
+  const recentMeals =
+    historyQuery.data && historyQuery.data.length > 0 ? (
+      <Section title="最近吃过">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-5 sm:px-5 xl:mx-0 xl:flex-wrap xl:px-0">
+          {historyQuery.data.slice(0, 8).map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => setViewingId(h.merchantId)}
+              className="shrink-0 rounded-[14px] bg-group px-3 py-2 text-left transition-colors hover:bg-[var(--group-bg-hover)]"
+            >
+              <span className="block text-caption font-medium">{h.merchantName ?? '商家'}</span>
+              <span className="num block text-micro text-fg-muted">
+                {h.date.slice(5)} · {MEAL_LABELS[h.meal]}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Section>
+    ) : null;
+
   return (
     <>
       <PageHeader
@@ -323,6 +345,8 @@ export function FoodPage() {
                   </button>
                 </p>
               )}
+
+              {recentMeals && <div className="hidden pt-2 xl:block">{recentMeals}</div>}
             </div>
 
             <div className="space-y-7 xl:col-span-5">
@@ -338,25 +362,7 @@ export function FoodPage() {
 
               <MoodCard moodLog={moodQuery.data} />
 
-              {historyQuery.data && historyQuery.data.length > 0 && (
-                <Section title="最近吃过">
-                  <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-5 sm:px-5 xl:mx-0 xl:px-0">
-                    {historyQuery.data.slice(0, 8).map((h) => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => setViewingId(h.merchantId)}
-                        className="shrink-0 rounded-[14px] bg-group px-3 py-2 text-left transition-colors hover:bg-[var(--group-bg-hover)]"
-                      >
-                        <span className="block text-caption font-medium">{h.merchantName ?? '商家'}</span>
-                        <span className="num block text-micro text-fg-muted">
-                          {h.date.slice(5)} · {MEAL_LABELS[h.meal]}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </Section>
-              )}
+              {recentMeals && <div className="xl:hidden">{recentMeals}</div>}
             </div>
           </div>
         ) : view === 'ranking' ? (

@@ -126,7 +126,7 @@ export function CetPanel({
 
       <motion.div variants={stagger.item} className={COL_RIGHT}>
         {/* 历次成绩 */}
-        <Section title="已存档成绩" meta={records.length || null} action={records.length ? <span className="text-caption text-fg-subtle">点一条可修改</span> : undefined}>
+        <Section title="已存档成绩" meta={records.length || null} action={records.length ? <span className="pr-1.5 text-caption text-fg-subtle">点一条可修改</span> : undefined}>
           {records.length === 0 ? (
             <p className="py-1 text-callout text-fg-muted">
               在中国教育考试网查到成绩后，复制整段文字，点「记录 / 粘贴」自动识别听力、阅读、写作分项并存档。

@@ -205,7 +205,8 @@ function ProfileHeader({ user }: { user: UserProfile }) {
 
   return (
     <header className="pt-1">
-      <div className="flex min-h-10 items-center">
+      {/* 电脑上「我的」在左侧导航里有自己的一格，不算「今天」的子页面，不再显示返回 */}
+      <div className="flex min-h-10 items-center xl:hidden">
         <Link
           to="/"
           className="-ml-2 inline-flex items-center gap-0.5 rounded-lg py-1.5 pr-2 text-callout font-medium text-fg-muted transition-colors hover:text-fg"

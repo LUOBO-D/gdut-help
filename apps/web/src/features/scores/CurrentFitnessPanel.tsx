@@ -148,19 +148,24 @@ export function CurrentFitnessPanel({
                 tone={ev.level === 'fail' ? 'danger' : 'ink'}
                 label={`体测总分 ${ev.totalScore.toFixed(1)}`}
               />
-              <div className="relative mt-1.5 h-8 text-micro text-fg-subtle">
-                <span className="num absolute left-0">0</span>
+              {/* 刻度：条下只写数字（80 和 90 挨得近，写字会挤），再用一行写每档的名字 */}
+              <div className="num relative mt-1.5 h-4 text-micro text-fg-subtle">
+                <span className="absolute left-0">0</span>
                 {SCALE_MARKS.map((m) => (
-                  <span
-                    key={m.at}
-                    className="absolute flex -translate-x-1/2 flex-col items-center whitespace-nowrap"
-                    style={{ left: `${m.at}%` }}
-                  >
-                    <span className="num">{m.at}</span>
-                    <span>{m.word}</span>
+                  <span key={m.at} className="absolute -translate-x-1/2" style={{ left: `${m.at}%` }}>
+                    {m.at}
                   </span>
                 ))}
+                <span className="absolute right-0">100</span>
               </div>
+              <p className="mt-1 text-micro text-fg-subtle">
+                {SCALE_MARKS.map((m, i) => (
+                  <span key={m.at}>
+                    {i > 0 && ' · '}
+                    <span className="num">{m.at}</span> {m.word}
+                  </span>
+                ))}
+              </p>
             </div>
           )}
 

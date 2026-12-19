@@ -73,12 +73,19 @@ export function Segmented<T extends string>({
   label,
   className = '',
   stretch = false,
-}: TabsProps<T> & { stretch?: boolean }) {
+  onSky = false,
+}: TabsProps<T> & {
+  stretch?: boolean;
+  /** 直接放在天空上（页头里）：底色更实一点，太阳、月亮从后面经过时字也看得清 */
+  onSky?: boolean;
+}) {
   return (
     <div
       role="tablist"
       aria-label={label}
-      className={`${stretch ? 'flex w-full' : 'inline-flex'} items-center gap-0.5 rounded-[12px] bg-group p-[3px] ${className}`}
+      className={`${stretch ? 'flex w-full' : 'inline-flex'} items-center gap-0.5 rounded-[12px] p-[3px] ${
+        onSky ? 'bg-[var(--dock-bg)] shadow-[inset_0_0_0_0.5px_var(--hairline)]' : 'bg-group'
+      } ${className}`}
     >
       {items.map((item) => {
         const active = item.id === value;

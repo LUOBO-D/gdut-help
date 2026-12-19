@@ -196,7 +196,7 @@ export function SecondClassPanel({
         {/* 活动明细 */}
         <Section
           title={scope === 'semester' ? `${summary.semesterName}活动` : `${summary.academicYear} 学年活动`}
-          action={active.records.length ? <span className="text-caption text-fg-subtle">点一条可编辑</span> : undefined}
+          action={active.records.length ? <span className="pr-1.5 text-caption text-fg-subtle">点一条可编辑</span> : undefined}
         >
           {active.records.length === 0 ? (
             <div className="py-1">

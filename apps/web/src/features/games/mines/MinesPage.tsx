@@ -9,7 +9,6 @@ import { Segmented } from '../../../components/TextTabs';
 import { toast } from '../../../lib/toast-store';
 import {
   BoardOverlay,
-  GameModeSwitch,
   GameNote,
   GamePageHeader,
   GameStage,
@@ -62,12 +61,13 @@ const CELLS = MINES_COLS * MINES_ROWS;
 const NUMBER_CLASS = [
   '',
   'text-fg',
-  'text-emerald-500',
-  'text-rose-500',
-  'text-violet-500',
-  'text-amber-600',
-  'text-teal-500',
-  'text-pink-500',
+  // 2–7：经典的几种色相，按昼夜调过对比度（index.css 的 --mine-n*：白天深一点，夜里亮一点）
+  'mine-n2',
+  'mine-n3',
+  'mine-n4',
+  'mine-n5',
+  'mine-n6',
+  'mine-n7',
   'text-fg-muted',
 ];
 
@@ -541,8 +541,8 @@ export function MinesPage() {
         game="mines"
         title="扫雷"
         subtitle={mode === 'daily' ? `${month}月${day}日 · 全校同一盘 · 只算第一次` : '每局新盘 · 不用猜 · 比今天最快'}
+        modeSwitch={{ id: 'mines', mode, onChange: setMode }}
       />
-      <GameModeSwitch id="mines" mode={mode} onChange={setMode} />
       <MinesRound key={mode} mode={mode} onSwitchMode={setMode} />
     </>
   );

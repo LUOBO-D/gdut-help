@@ -271,6 +271,34 @@
   --sheet-bg: rgb(18 14 34 / 0.64);
   --sheet-solid: rgb(15 12 30 / 0.97);
 }
+/*
+ * 浅色内容页 / 深色内容页各一套的小配色：
+ * - --course-tint：整周课表色块的混色比例（夜里高一点，色块才不发闷）
+ * - --mine-n2…7：扫雷数字（白天深一点、夜里亮一点，对比度都在 4.5 以上）
+ */
+:root {
+  --course-tint: 20%;
+  --mine-n2: #1f7a52;
+  --mine-n3: #c2362b;
+  --mine-n4: #3949ab;
+  --mine-n5: #9c4a12;
+  --mine-n6: #0e7480;
+  --mine-n7: #a3336e;
+}
+[data-time='dusk'],
+[data-scene='rain'],
+[data-scene='thunder'],
+[data-scene='night'],
+[data-time='night'] {
+  --course-tint: 28%;
+  --mine-n2: #74d9a6;
+  --mine-n3: #ff958a;
+  --mine-n4: #aab7ff;
+  --mine-n5: #f4b27c;
+  --mine-n6: #74d6de;
+  --mine-n7: #f49ac8;
+}
+
 /* 夜里底栏上的是月亮 */
 [data-time='night'] {
   --orb-core: #ffffff;
@@ -423,6 +451,26 @@
   }
   .dock-pool {
     background: radial-gradient(50% 72% at 50% 0%, var(--pool), transparent 100%);
+  }
+
+  /* 扫雷数字颜色 */
+  .mine-n2 {
+    color: var(--mine-n2);
+  }
+  .mine-n3 {
+    color: var(--mine-n3);
+  }
+  .mine-n4 {
+    color: var(--mine-n4);
+  }
+  .mine-n5 {
+    color: var(--mine-n5);
+  }
+  .mine-n6 {
+    color: var(--mine-n6);
+  }
+  .mine-n7 {
+    color: var(--mine-n7);
   }
 
   /* 弹层：比内容页更实，读起来更稳 */

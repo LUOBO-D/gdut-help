@@ -59,10 +59,10 @@ export function CampusPage() {
 
   return (
     <div>
+      {/* 不写副标题：下面的搜索框自己就说明了「搜个地方、进 3D 地图导航」，天空上少一行，内容页更靠上 */}
       <PageHeader
         eyebrow={campusName ?? '广东工业大学'}
         title="校园"
-        subtitle="搜一个地方，直接进 3D 地图导航"
         action={
           <HeaderButton label="进入 3D 校园地图" to="/map">
             <MapIcon size={22} />
@@ -71,7 +71,7 @@ export function CampusPage() {
       />
 
       {/* 3D 地图：搜一个地方直接导航，或点常去的地点 */}
-      <form onSubmit={handleMapSearch} className="mt-5 flex h-12 items-center gap-2 rounded-2xl bg-group pl-3.5 pr-1.5 xl:max-w-xl">
+      <form onSubmit={handleMapSearch} className="mt-4 flex h-12 items-center gap-2 rounded-2xl bg-group pl-3.5 pr-1.5 xl:max-w-xl">
         <SearchIcon size={17} className="shrink-0 text-fg-muted" />
         <input
           type="search"
@@ -103,9 +103,9 @@ export function CampusPage() {
         ))}
       </div>
 
-      <TextTabs items={TABS} value={activeTab} onChange={switchTab} layoutId="campus-tab" label="校园服务" className="mt-5" />
+      <TextTabs items={TABS} value={activeTab} onChange={switchTab} layoutId="campus-tab" label="校园服务" className="mt-4" />
 
-      <ContentSheet className="mt-5">
+      <ContentSheet className="mt-4">
         {activeTab === 'rooms' && <EmptyClassroomPanel />}
         {activeTab === 'toolbox' && <CampusToolboxPanel />}
         {activeTab === 'games' && <GamesPanel />}

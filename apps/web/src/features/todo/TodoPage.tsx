@@ -46,6 +46,20 @@ function groupOf(t: Todo, now: Date): GroupKey {
   return d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'later';
 }
 
+const WEEKDAY_ZH = '日一二三四五六';
+
+/**
+ * 快捷录入识别出「周五 18:00」这类说法时，补上是哪一天（「· 12月18日」），一眼确认是不是本周五。
+ * 识别结果里已经有日期（「12/18」「12月18日」）就不再补。
+ */
+function quickDueDate(label: string | null, dueAt: string | null): string {
+  if (!dueAt || !label || /\d+\s*[/月]\s*\d+/.test(label)) return '';
+  const d = new Date(dueAt);
+  if (Number.isNaN(d.getTime())) return '';
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return /周|星期|礼拜/.test(label) ? `（${md}）` : `（${md} 周${WEEKDAY_ZH[d.getDay()]}）`;
+}
+
 export function TodoPage() {
   const { data: todos = [], isPending } = useTodos();
   const toggle = useToggleTodo();
@@ -226,7 +240,8 @@ export function TodoPage() {
               {hasQuickMeta && parsedQuick && (
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hairline px-3.5 py-2 text-caption">
                   <span className="text-fg-muted">
-                    已识别 <span className="num font-semibold text-fg">{parsedQuick.label}</span> · 标题「{parsedQuick.title}」
+                    已识别 <span className="num font-semibold text-fg">{parsedQuick.label}</span>
+                    {quickDueDate(parsedQuick.label, parsedQuick.dueAt)} · 标题「{parsedQuick.title}」
                   </span>
                   <button
                     type="button"

@@ -7,7 +7,6 @@ import { CopyIcon } from '../../../components/icons';
 import { toast } from '../../../lib/toast-store';
 import {
   BoardOverlay,
-  GameModeSwitch,
   GameNote,
   GamePageHeader,
   GameStage,
@@ -701,8 +700,8 @@ export function SudokuPage() {
         game="sudoku"
         title="数独"
         subtitle={mode === 'daily' ? `${month}月${day}日 · 全校同一题 · 只算第一次` : '每局新题 · 唯一解 · 比本周最快'}
+        modeSwitch={{ id: 'sudoku', mode, onChange: setMode }}
       />
-      <GameModeSwitch id="sudoku" mode={mode} onChange={setMode} />
       <SudokuRound key={mode} mode={mode} onSwitchMode={setMode} />
     </>
   );

@@ -206,8 +206,10 @@ function WeekPicker({ total, value, onChange }: { total: number; value: number[]
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <p className="text-sm text-fg-muted">上课周（已选 {value.length} 周）</p>
-        <div className="flex gap-1 text-xs">
+        <p className="text-callout text-fg-muted">
+          上课周（已选 <span className="num">{value.length}</span> 周）
+        </p>
+        <div className="flex gap-1 text-caption">
           <button type="button" className="rounded-full px-2 py-1 text-accent" onClick={() => preset(() => true)}>
             全部
           </button>
@@ -230,9 +232,7 @@ function WeekPicker({ total, value, onChange }: { total: number; value: number[]
             aria-pressed={set.has(w)}
             onClick={() => onChange(set.has(w) ? value.filter((x) => x !== w) : [...value, w])}
             className={`num h-8 rounded-lg text-caption transition-colors ${
-              set.has(w)
-                ? 'bg-[var(--seg-active)] font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
-                : 'text-fg-subtle hover:text-fg'
+              set.has(w) ? 'bg-fg font-semibold text-fg-inverse' : 'bg-group text-fg-subtle hover:text-fg'
             }`}
           >
             {w}
