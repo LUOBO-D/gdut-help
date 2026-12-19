@@ -1,6 +1,6 @@
 # YouHelp（gdut-help）AI 交接文档
 
-> 本文档面向接手本项目的开发者与 AI 助手，整理了截至 **V1.0 (`1.0.0`)** 上线后的代码结构、版本基线、生产环境约束、标准灰度发布流程与关键避坑指南。文档中不包含任何私钥、口令、服务器直连 IP 或个人邮箱，可安全保留在仓库中。
+> 本文档面向接手本项目的开发者与 AI 助手，整理了截至 **V1.0 (`1.0.0`)** 上线后的代码结构、版本基线、生产环境约束、标准灰度发布流程与关键避坑指南（2026-12-19 补充了 1.3.1 的变化，见第 1 节末尾）。文档中不包含任何私钥、口令、服务器直连 IP 或个人邮箱，可安全保留在仓库中。
 
 ---
 
@@ -20,8 +20,13 @@
   - V1.0 正式签名 APK SHA-256：`feb4d6cb707a17eb83b395e8a70b21015007a71c9d34718e1163c2e8615eca1c`（`10,730,082` 字节）
 - **Git 仓库状态**：
   - 仓库：`https://github.com/LUOBO-D/gdut-help.git`（分支：`main`）
-  - 基线提交：`aecef582f624eb93b373c06169814c1c99462a17`（`docs(official): reposition official site as a personal assistant with GDUT compatibility note`）
+  - V1.0 基线提交：`aecef582f624eb93b373c06169814c1c99462a17`（`docs(official): reposition official site as a personal assistant with GDUT compatibility note`）
+  - 1.3.1 发布提交：`ceed1eb3ecb0d1c3e68547fdb6ca87ae2e598a49`（2026-12-19，`main` 已同步）
   - 工作环境：Windows PowerShell 5.1（注意不支持 `&&` / `||`，需使用 `;` 与 `$LASTEXITCODE`）
+- **2026-12-19 起的线上版本（1.3.1）**：
+  - 网页版与 App 热更新（OTA 稳定通道）都是 `1.3.1`；安卓安装包仍是 `1.0.0`（原生版本 `11`），热更新清单的 `minNativeVersion` 仍为 `11`。
+  - 相比 1.0.0 新增：课间小游戏与全校排行榜、每日挑战（后端校验见 [GAMES.md](GAMES.md)）；开屏闪屏修复（`public/boot.js`）；「天光」全新设计（规范见 [design-system.md](design-system.md)）。
+  - 导航变化：底栏改为 今天 / 学业 / 校园 / 吃什么 四个入口，待办整页并入「今天」（`/todo` 路由不变）。
 
 ---
 
